@@ -1,0 +1,20 @@
+name: ShadowDaggers
+version: 1.0.0
+main: ru.smp.shadowdaggers.ShadowDaggersPlugin
+api-version: '1.21'
+author: SMP
+description: Paired Shadow Daggers and the anchored Void Overlord boss.
+commands:
+  shadowdaggers:
+    description: Manage the Shadow Daggers.
+    usage: /shadowdaggers give <player>
+    permission: shadowdaggers.admin
+  shadowboss:
+    description: Manage the Void Overlord.
+    usage: /shadowboss <setspawn|spawn|remove|reload>
+    permission: shadowboss.admin
+permissions:
+  shadowdaggers.admin:
+    default: op
+  shadowboss.admin:
+    default: op
