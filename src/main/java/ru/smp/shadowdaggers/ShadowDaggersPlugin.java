@@ -195,6 +195,11 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             (isDagger(event.getCurrentItem()) || isDagger(event.getCursor()))) event.setCancelled(true);
     }
 
+    @EventHandler public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player p && event.getView().getTopInventory() != p.getInventory() &&
+            event.getNewItems().values().stream().anyMatch(this::isDagger)) event.setCancelled(true);
+    }
+
     @EventHandler public void onBossDeath(EntityDeathEvent event) {
         if (!(event.getEntity() instanceof WitherSkeleton ws) || !isBoss(ws)) return;
         event.getDrops().clear();
@@ -216,6 +221,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     private void spawnBoss() {
         if (home == null || home.getWorld() == null) return;
         if (boss != null && boss.isValid()) boss.remove();
+        if (bossDisplay != null && bossDisplay.isValid()) bossDisplay.remove();
+        if (bossBar != null) bossBar.removeAll();
         boss = home.getWorld().spawn(home, WitherSkeleton.class, entity -> {
             entity.setCustomName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Повелитель Бездны");
             entity.setCustomNameVisible(true);
@@ -349,7 +356,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                     saveConfig(); sender.sendMessage(ChatColor.GREEN + "Точка Повелителя Бездны установлена.");
                 }
                 case "spawn" -> { if (home == null) sender.sendMessage(ChatColor.RED + "Сначала /shadowboss setspawn"); else { spawnBoss(); sender.sendMessage(ChatColor.GREEN + "Повелитель Бездны призван."); } }
-                case "remove" -> { if (boss != null) boss.remove(); if (bossDisplay != null) bossDisplay.remove(); boss = null; sender.sendMessage(ChatColor.YELLOW + "Босс удалён."); }
+                case "remove" -> { if (boss != null) boss.remove(); if (bossDisplay != null) bossDisplay.remove(); if (bossBar != null) bossBar.removeAll(); boss = null; bossDisplay = null; bossBar = null; sender.sendMessage(ChatColor.YELLOW + "Босс удалён."); }
                 case "reload" -> { reloadConfig(); loadHome(); sender.sendMessage(ChatColor.GREEN + "Конфигурация перезагружена."); }
                 default -> { return false; }
             }
