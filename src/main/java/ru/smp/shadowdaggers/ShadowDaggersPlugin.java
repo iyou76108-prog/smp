@@ -373,6 +373,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                 case "setspawn" -> {
                     if (!(sender instanceof Player p)) { sender.sendMessage("Только игрок может задать точку."); return true; }
                     timeBossHome = p.getLocation().getBlock().getLocation().add(.5, 0, .5);
+                    timeBossHome.getChunk().setForceLoaded(true);
                     saveTimeBossHome(); sender.sendMessage(ChatColor.GOLD + "Точка Архивариуса сохранена.");
                 }
                 case "spawn" -> { if (timeBossHome == null) sender.sendMessage(ChatColor.RED + "Сначала /timeboss setspawn."); else { spawnTimeBoss(); sender.sendMessage(ChatColor.GREEN + "Архивариус призван."); } }
@@ -388,6 +389,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                 case "setspawn" -> {
                     if (!(sender instanceof Player p)) { sender.sendMessage("Только игрок может задать точку."); return true; }
                     bossHome = p.getLocation().getBlock().getLocation().add(.5, 0, .5);
+                    bossHome.getChunk().setForceLoaded(true);
                     saveBossHome();
                     sender.sendMessage(ChatColor.GREEN + "Точка Повелителя Бездны сохранена.");
                 }
@@ -412,6 +414,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         if (world == null) return;
         timeBossHome = new Location(world, getConfig().getDouble("time-boss.spawn.x"),
                 getConfig().getDouble("time-boss.spawn.y"), getConfig().getDouble("time-boss.spawn.z"));
+        timeBossHome.getChunk().setForceLoaded(true);
         String raw = getConfig().getString("time-boss.uuid");
         if (raw != null) try { timeBossId = UUID.fromString(raw); } catch (IllegalArgumentException ignored) {}
         world.getChunkAt(timeBossHome).load();
@@ -424,6 +427,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     private void spawnTimeBoss() {
         if (timeBossHome == null || timeBossHome.getWorld() == null) return;
+        timeBossHome.getChunk().setForceLoaded(true);
         WitherSkeleton boss = timeBossHome.getWorld().spawn(timeBossHome, WitherSkeleton.class, e -> {
             e.setCustomName(ChatColor.GOLD + "" + ChatColor.BOLD + "Архивариус Последней Секунды");
             e.setCustomNameVisible(true);
@@ -516,6 +520,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         bossHome = new Location(world, getConfig().getDouble("boss.spawn.x"), getConfig().getDouble("boss.spawn.y"),
                 getConfig().getDouble("boss.spawn.z"), (float)getConfig().getDouble("boss.spawn.yaw"),
                 (float)getConfig().getDouble("boss.spawn.pitch"));
+        bossHome.getChunk().setForceLoaded(true);
         String id = getConfig().getString("boss.uuid");
         if (id != null) try { bossId = UUID.fromString(id); } catch (IllegalArgumentException ignored) {}
     }
@@ -529,6 +534,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     private void spawnBoss() {
         if (bossHome == null || bossHome.getWorld() == null) return;
+        bossHome.getChunk().setForceLoaded(true);
         WitherSkeleton boss = bossHome.getWorld().spawn(bossHome, WitherSkeleton.class, entity -> {
             entity.setCustomName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Повелитель Бездны");
             entity.setCustomNameVisible(true); entity.setRemoveWhenFarAway(false); entity.setPersistent(true);
