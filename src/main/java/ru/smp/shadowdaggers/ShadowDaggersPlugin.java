@@ -102,7 +102,15 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     private boolean isBoundDagger(ItemStack item) { return daggerRole(item) != null; }
 
     @EventHandler public void onDamage(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Player player) || !hasPair(player)) return;
+        if (!(event.getDamager() instanceof Player player)) return;
+        boolean wieldingShadowDagger = isBoundDagger(player.getInventory().getItemInMainHand())
+                || isBoundDagger(player.getInventory().getItemInOffHand());
+        if (!wieldingShadowDagger) return;
+        // A lone dagger is deliberately inert: both matching items must be held in their assigned hands.
+        if (!hasPair(player)) {
+            event.setCancelled(true);
+            return;
+        }
         event.setDamage(getConfig().getDouble("daggers.hit-damage", 10.0));
         int hits = hitCounts.merge(player.getUniqueId(), 1, Integer::sum);
         if (hits % 4 == 0 && event.getEntity() instanceof LivingEntity target) {
