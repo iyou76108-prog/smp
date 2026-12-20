@@ -8,6 +8,7 @@ import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -28,6 +29,7 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
     private long nextAbility;
     private int phase = 1;
     private final Map<UUID, Long> abilityCooldown = new HashMap<>();
+    private final Map<UUID, Long> ultimateCooldown = new HashMap<>();
     private final Map<UUID, Long> puppetDuelUntil = new HashMap<>();
 
     public PuppetBossManager(JavaPlugin plugin) {
@@ -221,7 +223,7 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
                 .toList();
         if (players.isEmpty()) return;
         Player target = players.get(new Random().nextInt(players.size()));
-        int attack = new Random().nextInt(phase >= 3 ? 5 : 4);
+        int attack = new Random().nextInt(phase >= 3 ? 6 : 4);
         Location at = target.getLocation().clone();
         if (attack == 0) {
             target.setVelocity(boss.getLocation().toVector().subtract(target.getLocation().toVector()).normalize().multiply(1.55).setY(.42));
@@ -246,7 +248,7 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
                 p.getWorld().spawnParticle(Particle.CRIT, p.getLocation().add(0, 1, 0), 24, .45, .6, .45, .03);
             }
             target.sendTitle(ChatColor.RED + "ПОДМЕНА", ChatColor.GRAY + "Настоящий Кукловод уже рядом...", 0, 25, 5);
-        } else {
+        } else if (attack == 4) {
             List<Player> pair = new ArrayList<>(players);
             if (pair.size() >= 2) {
                 Player a = pair.get(0), b = pair.get(1);
@@ -270,6 +272,22 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
             } else {
                 target.damage(phase == 4 ? 12 : 8, boss);
                 target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 1));
+            }
+        } else {
+            for (Player p : players) {
+                Location mark = p.getLocation().clone();
+                p.sendTitle(ChatColor.RED + "КРАСНАЯ СЦЕНА", ChatColor.GRAY + "Уйди с отмеченного места!", 0, 18, 3);
+                p.getWorld().spawnParticle(Particle.DUST, mark.clone().add(0, .15, 0), 55, 1.35, .05, 1.35, 0,
+                        new Particle.DustOptions(Color.fromRGB(210, 8, 35), 2.2f));
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!p.isOnline() || !p.getWorld().equals(mark.getWorld())) return;
+                    p.getWorld().spawnParticle(Particle.EXPLOSION, mark, 2, .5, .2, .5, .02);
+                    p.getWorld().playSound(mark, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, .55f);
+                    if (p.getLocation().distanceSquared(mark) <= 2.7 * 2.7) {
+                        p.damage(phase == 4 ? 15 : 11, boss);
+                        p.setVelocity(new Vector(0, .9, 0));
+                    }
+                }, 24L);
             }
         }
     }
@@ -327,6 +345,41 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
     private boolean isThreads(ItemStack item) {
         return item != null && item.hasItemMeta()
                 && item.getItemMeta().getPersistentDataContainer().has(weaponTag, PersistentDataType.BYTE);
+    }
+
+    @EventHandler public void onUltimate(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        if (!isThreads(player.getInventory().getItemInMainHand())) return;
+        event.setCancelled(true);
+        long now = System.currentTimeMillis();
+        long ready = ultimateCooldown.getOrDefault(player.getUniqueId(), 0L);
+        if (now < ready) {
+            player.sendActionBar(ChatColor.RED + "Кукольный театр восстановится через " + ((ready - now + 999) / 1000) + "с");
+            return;
+        }
+        ultimateCooldown.put(player.getUniqueId(), now + 60_000L);
+        List<LivingEntity> caught = player.getNearbyEntities(9, 6, 9).stream()
+                .filter(e -> e instanceof LivingEntity && e != player && !e.isDead())
+                .map(e -> (LivingEntity) e)
+                .filter(e -> !(e instanceof Player p) || p.getGameMode() == GameMode.SURVIVAL)
+                .toList();
+        player.sendTitle(ChatColor.DARK_RED + "КУКОЛЬНЫЙ ТЕАТР", ChatColor.RED + "Все нити ведут ко мне", 5, 35, 10);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_EVOKER_CAST_SPELL, 2f, .45f);
+        player.getWorld().spawnParticle(Particle.DRAGON_BREATH, player.getLocation().add(0, 1, 0), 130, 4, 1.5, 4, .08);
+        for (LivingEntity target : caught) {
+            target.setVelocity(new Vector(0, 1.05, 0));
+            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 35, 4, true, false));
+            drawThread(player.getLocation().add(0, 1.5, 0), target.getLocation().add(0, 1, 0));
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (LivingEntity target : caught) {
+                if (!target.isValid() || target.isDead() || !target.getWorld().equals(player.getWorld())) continue;
+                target.damage(14.0, player);
+                target.setVelocity(new Vector(0, -1.65, 0));
+                target.getWorld().spawnParticle(Particle.EXPLOSION, target.getLocation(), 2, .5, .3, .5, .02);
+            }
+        }, 22L);
+        player.sendActionBar(ChatColor.DARK_RED + "Кукольный театр — 60 сек.");
     }
 
     @EventHandler public void onUse(PlayerInteractEvent event) {
