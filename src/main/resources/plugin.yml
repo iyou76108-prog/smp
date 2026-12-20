@@ -9,6 +9,10 @@ commands:
     description: Manage the Shadow Daggers.
     usage: /shadowdaggers give <player>
     permission: shadowdaggers.admin
+  timeboss:
+    description: Manage the Chronomancer boss.
+    usage: /timeboss <setspawn|spawn|remove>
+    permission: shadowboss.admin
   shadowboss:
     description: Manage the Void Overlord.
     usage: /shadowboss <setspawn|spawn|remove|reload>

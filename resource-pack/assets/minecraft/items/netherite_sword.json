@@ -23,6 +23,20 @@
           "type": "minecraft:model",
           "model": "smp:entity/void_overlord"
         }
+      },
+      {
+        "threshold": 1004,
+        "model": {
+          "type": "minecraft:model",
+          "model": "smp:item/chronomancer"
+        }
+      },
+      {
+        "threshold": 1005,
+        "model": {
+          "type": "minecraft:model",
+          "model": "smp:entity/time_archivist"
+        }
       }
     ],
     "fallback": {

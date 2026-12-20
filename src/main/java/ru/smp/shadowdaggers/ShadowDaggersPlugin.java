@@ -27,7 +27,13 @@ import org.joml.Vector3f;
 import java.util.*;
 
 public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, CommandExecutor {
-    private NamespacedKey roleKey, ownerKey;
+    private NamespacedKey roleKey, ownerKey, chronoWeaponKey;
+    private final Map<UUID, Map<UUID, Integer>> timeMarks = new HashMap<>();
+    private final Set<UUID> activeTimeDomes = new HashSet<>();
+    private UUID timeBossId, timeDisplayId;
+    private Location timeBossHome;
+    private BossBar timeBossBar;
+    private BukkitTask timeBossTask;
     private final Map<UUID, Integer> hitCounts = new HashMap<>();
     private final Map<UUID, Long> cooldowns = new HashMap<>();
     private final Map<UUID, ItemStack[]> deathCache = new HashMap<>();
@@ -42,10 +48,12 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         saveDefaultConfig();
         roleKey = new NamespacedKey(this, "dagger_role");
         ownerKey = new NamespacedKey(this, "bound_owner");
+        chronoWeaponKey = new NamespacedKey(this, "chronomancer");
         Objects.requireNonNull(getCommand("shadowdaggers")).setExecutor(this);
         Objects.requireNonNull(getCommand("shadowboss")).setExecutor(this);
         getServer().getPluginManager().registerEvents(this, this);
         loadBossHome();
+        loadTimeBossHome();
         nextRespawnAt = getConfig().getLong("boss.next-respawn-at", 0L);
         if (bossHome != null) {
             bossHome.getChunk().load();
@@ -69,6 +77,9 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         if (bossTask != null) bossTask.cancel();
         if (bossBar != null) bossBar.removeAll();
         removeDisplay();
+        if (timeBossTask != null) timeBossTask.cancel();
+        if (timeBossBar != null) timeBossBar.removeAll();
+        removeTimeDisplay();
     }
 
     private ItemStack makeDagger(String role, UUID owner) {
@@ -107,8 +118,114 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     private boolean isBoundDagger(ItemStack item) { return daggerRole(item) != null; }
 
+    private boolean isChronomancer(ItemStack item) {
+        return item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(chronoWeaponKey, PersistentDataType.BYTE);
+    }
+
+    private boolean hasChronomancer(Player player) {
+        return isChronomancer(player.getInventory().getItemInMainHand())
+                || isChronomancer(player.getInventory().getItemInOffHand());
+    }
+
+    private ItemStack makeChronomancerSword() {
+        ItemStack item = new ItemStack(Material.NETHERITE_SWORD);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.GOLD + "" + ChatColor.BOLD + "Хрономант");
+        meta.setLore(List.of(ChatColor.YELLOW + "Легендарный клинок времени",
+                ChatColor.GRAY + "Каждый третий удар замедляет цель",
+                ChatColor.GRAY + "ПКМ: Остановка времени",
+                ChatColor.DARK_GRAY + "Предвидение: 14% уклонения"));
+        meta.setCustomModelData(1004);
+        meta.setUnbreakable(true);
+        meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
+        meta.getPersistentDataContainer().set(chronoWeaponKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void activateTimeDome(Player owner) {
+        long cooldown = getConfig().getLong("chronomancer.dome-cooldown-seconds", 90) * 1000L;
+        long now = System.currentTimeMillis();
+        long ready = cooldowns.getOrDefault(owner.getUniqueId(), 0L);
+        if (now < ready) {
+            owner.sendActionBar(ChatColor.GOLD + "Остановка времени: " + ((ready - now + 999) / 1000) + "с");
+            return;
+        }
+        cooldowns.put(owner.getUniqueId(), now + cooldown);
+        int duration = getConfig().getInt("chronomancer.dome-duration-seconds", 12);
+        double radius = 10.0;
+        Location center = owner.getLocation().getBlock().getLocation().add(.5, 0, .5);
+        Set<UUID> clockDisplays = new HashSet<>();
+        for (int i = 0; i < 12; i++) {
+            double angle = Math.PI * 2 * i / 12.0;
+            Location clockLoc = center.clone().add(Math.cos(angle) * 8.5, 1.1, Math.sin(angle) * 8.5);
+            ItemDisplay clock = center.getWorld().spawn(clockLoc, ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(Material.CLOCK));
+                d.setBillboard(Display.Billboard.FIXED);
+                d.setInvulnerable(true);
+                d.setPersistent(false);
+                d.setGravity(false);
+                d.setTransformation(new Transformation(new Vector3f(-.35f, -.35f, 0), new AxisAngle4f(), new Vector3f(.7f), new AxisAngle4f()));
+            });
+            clockDisplays.add(clock.getUniqueId());
+        }
+        owner.getWorld().playSound(center, Sound.BLOCK_BEACON_ACTIVATE, 1.5f, .65f);
+        owner.sendTitle(ChatColor.GOLD + "ОСТАНОВКА ВРЕМЕНИ", ChatColor.YELLOW + "Временной купол создан", 5, 35, 10);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int tick = 0;
+            @Override public void run() {
+                if (!owner.isOnline() || !center.getWorld().equals(owner.getWorld()) || tick >= duration * 20) {
+                    for (UUID id : clockDisplays) { Entity e = Bukkit.getEntity(id); if (e != null) e.remove(); }
+                    owner.getWorld().playSound(center, Sound.BLOCK_BEACON_DEACTIVATE, 1f, .8f);
+                    cancel();
+                    return;
+                }
+                for (int y = 0; y <= 8; y++) {
+                    double ring = radius * Math.sqrt(Math.max(0, 1 - Math.pow(y / 8.0, 2)));
+                    for (int a = 0; a < 36; a++) {
+                        double angle = Math.PI * 2 * a / 36.0;
+                        Location point = center.clone().add(Math.cos(angle) * ring, y, Math.sin(angle) * ring);
+                        center.getWorld().spawnParticle(Particle.END_ROD, point, 1, 0, 0, 0, 0);
+                        if (tick % 10 == 0) center.getWorld().spawnParticle(Particle.WAX_ON, point, 1, 0, 0, 0, 0);
+                    }
+                }
+                for (Entity entity : center.getWorld().getNearbyEntities(center, radius, 8, radius)) {
+                    if (!(entity instanceof Player target)) continue;
+                    if (target.getUniqueId().equals(owner.getUniqueId())) {
+                        target.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 25, 1, true, false, true));
+                        target.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 25, 1, true, false, true));
+                    } else {
+                        target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 25, 1, true, false, true));
+                        target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 25, 0, true, false, true));
+                    }
+                }
+                tick += 5;
+            }
+        }.runTaskTimer(this, 0L, 5L);
+    }
+
     @EventHandler public void onDamage(EntityDamageByEntityEvent event) {
+        if (event.getEntity() instanceof Player victim && hasChronomancer(victim)
+                && Math.random() < getConfig().getDouble("chronomancer.evade-chance", 0.14)) {
+            event.setCancelled(true);
+            victim.getWorld().spawnParticle(Particle.END_ROD, victim.getLocation().add(0, 1, 0), 18, .45, .55, .45, .03);
+            victim.getWorld().playSound(victim.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .8f, 1.8f);
+            victim.sendActionBar(ChatColor.GOLD + "Предвидение: удар уклонён");
+            return;
+        }
         if (!(event.getDamager() instanceof Player player)) return;
+        if (isChronomancer(player.getInventory().getItemInMainHand()) && event.getEntity() instanceof LivingEntity target) {
+            Map<UUID, Integer> marks = timeMarks.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>());
+            int count = marks.merge(target.getUniqueId(), 1, (oldValue, one) -> Math.min(3, oldValue + 1));
+            target.getWorld().spawnParticle(Particle.WAX_ON, target.getLocation().add(0, 1, 0), 10, .35, .45, .35, .02);
+            if (count >= 3) {
+                target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 1));
+                target.getWorld().spawnParticle(Particle.REVERSE_PORTAL, target.getLocation().add(0, 1, 0), 35, .5, .7, .5, .04);
+                target.getWorld().playSound(target.getLocation(), Sound.BLOCK_AMETHYST_CLUSTER_BREAK, .9f, .65f);
+                marks.remove(target.getUniqueId());
+            }
+        }
         boolean wieldingShadowDagger = isBoundDagger(player.getInventory().getItemInMainHand())
                 || isBoundDagger(player.getInventory().getItemInOffHand());
         if (!wieldingShadowDagger) return;
@@ -129,7 +246,13 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     @EventHandler public void onUse(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
         Player player = event.getPlayer();
-        if (!isBoundDagger(player.getInventory().getItemInMainHand())) return;
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (isChronomancer(held)) {
+            event.setCancelled(true);
+            activateTimeDome(player);
+            return;
+        }
+        if (!isBoundDagger(held)) return;
         event.setCancelled(true);
         if (!hasPair(player)) {
             player.sendActionBar(ChatColor.DARK_PURPLE + "Для пробуждения кинжалов нужны оба кинжала.");
@@ -242,6 +365,21 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             sender.sendMessage(ChatColor.YELLOW + "Использование: /shadowdaggers give <игрок>");
             return true;
         }
+        if (command.getName().equalsIgnoreCase("timeboss")) {
+            if (!sender.hasPermission("shadowboss.admin")) return noPermission(sender);
+            if (args.length == 0) { sender.sendMessage(ChatColor.YELLOW + "/timeboss setspawn|spawn|remove"); return true; }
+            switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "setspawn" -> {
+                    if (!(sender instanceof Player p)) { sender.sendMessage("Только игрок может задать точку."); return true; }
+                    timeBossHome = p.getLocation().getBlock().getLocation().add(.5, 0, .5);
+                    saveTimeBossHome(); sender.sendMessage(ChatColor.GOLD + "Точка Архивариуса сохранена.");
+                }
+                case "spawn" -> { if (timeBossHome == null) sender.sendMessage(ChatColor.RED + "Сначала /timeboss setspawn."); else { spawnTimeBoss(); sender.sendMessage(ChatColor.GREEN + "Архивариус призван."); } }
+                case "remove" -> { Entity e = timeBossId == null ? null : Bukkit.getEntity(timeBossId); if (e != null) e.remove(); timeBossId = null; removeTimeDisplay(); if (timeBossBar != null) timeBossBar.removeAll(); if (timeBossTask != null) timeBossTask.cancel(); getConfig().set("time-boss.uuid", null); saveConfig(); }
+                default -> sender.sendMessage(ChatColor.YELLOW + "/timeboss setspawn|spawn|remove");
+            }
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("shadowboss")) {
             if (!sender.hasPermission("shadowboss.admin")) return noPermission(sender);
             if (args.length == 0) { sender.sendMessage(ChatColor.YELLOW + "/shadowboss setspawn|spawn|remove|reload"); return true; }
@@ -264,6 +402,107 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             return true;
         }
         return false;
+    }
+
+    private void loadTimeBossHome() {
+        String worldName = getConfig().getString("time-boss.spawn.world");
+        if (worldName == null) return;
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) return;
+        timeBossHome = new Location(world, getConfig().getDouble("time-boss.spawn.x"),
+                getConfig().getDouble("time-boss.spawn.y"), getConfig().getDouble("time-boss.spawn.z"));
+        String raw = getConfig().getString("time-boss.uuid");
+        if (raw != null) try { timeBossId = UUID.fromString(raw); } catch (IllegalArgumentException ignored) {}
+        world.getChunkAt(timeBossHome).load();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            Entity current = timeBossId == null ? null : Bukkit.getEntity(timeBossId);
+            if (current instanceof WitherSkeleton skeleton && skeleton.isValid() && !skeleton.isDead()) attachTimeBoss(skeleton);
+            else if (getConfig().getBoolean("time-boss.autospawn", true)) spawnTimeBoss();
+        }, 30L);
+    }
+
+    private void spawnTimeBoss() {
+        if (timeBossHome == null || timeBossHome.getWorld() == null) return;
+        WitherSkeleton boss = timeBossHome.getWorld().spawn(timeBossHome, WitherSkeleton.class, e -> {
+            e.setCustomName(ChatColor.GOLD + "" + ChatColor.BOLD + "Архивариус Последней Секунды");
+            e.setCustomNameVisible(true);
+            e.setPersistent(true);
+            e.setRemoveWhenFarAway(false);
+            e.setCanPickupItems(false);
+            e.setInvisible(true);
+            AttributeInstance hp = e.getAttribute(Attribute.MAX_HEALTH);
+            if (hp != null) hp.setBaseValue(getConfig().getDouble("time-boss.max-health", 1200.0));
+            e.setHealth(getConfig().getDouble("time-boss.max-health", 1200.0));
+            AttributeInstance damage = e.getAttribute(Attribute.ATTACK_DAMAGE);
+            if (damage != null) damage.setBaseValue(getConfig().getDouble("time-boss.damage", 12.0));
+            AttributeInstance speed = e.getAttribute(Attribute.MOVEMENT_SPEED);
+            if (speed != null) speed.setBaseValue(.30);
+        });
+        timeBossId = boss.getUniqueId();
+        getConfig().set("time-boss.uuid", timeBossId.toString());
+        saveConfig();
+        attachTimeBoss(boss);
+    }
+
+    private void attachTimeBoss(WitherSkeleton boss) {
+        removeTimeDisplay();
+        ItemDisplay display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
+            ItemStack model = new ItemStack(Material.NETHERITE_SWORD);
+            ItemMeta meta = model.getItemMeta(); meta.setCustomModelData(1005); model.setItemMeta(meta);
+            d.setItemStack(model);
+            d.setBillboard(Display.Billboard.CENTER);
+            d.setGravity(false);
+            d.setInvulnerable(true);
+            d.setPersistent(false);
+            d.setTransformation(new Transformation(new Vector3f(-.5f, -1.35f, -.5f),
+                    new AxisAngle4f(), new Vector3f(2.4f, 2.4f, 2.4f), new AxisAngle4f()));
+        });
+        timeDisplayId = display.getUniqueId();
+        timeBossBar = Bukkit.createBossBar(ChatColor.GOLD + "Архивариус Последней Секунды", BarColor.YELLOW, BarStyle.SEGMENTED_10);
+        timeBossBar.setVisible(true);
+        if (timeBossTask != null) timeBossTask.cancel();
+        timeBossTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            Entity raw = timeBossId == null ? null : Bukkit.getEntity(timeBossId);
+            if (!(raw instanceof WitherSkeleton active) || !active.isValid() || active.isDead()) {
+                removeTimeDisplay();
+                if (timeBossBar != null) { timeBossBar.removeAll(); timeBossBar = null; }
+                if (timeBossTask != null) { timeBossTask.cancel(); timeBossTask = null; }
+                return;
+            }
+            Entity visual = timeDisplayId == null ? null : Bukkit.getEntity(timeDisplayId);
+            if (visual instanceof ItemDisplay itemDisplay && itemDisplay.isValid()) itemDisplay.teleport(active.getLocation());
+            else attachTimeBoss(active);
+            double max = active.getAttribute(Attribute.MAX_HEALTH).getBaseValue();
+            timeBossBar.setProgress(Math.max(0, Math.min(1, active.getHealth() / max)));
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getWorld().equals(active.getWorld()) && p.getLocation().distanceSquared(active.getLocation()) < 50 * 50) timeBossBar.addPlayer(p);
+                else timeBossBar.removePlayer(p);
+            }
+            if (active.getHealth() < max * .5 && active.getTicksLived() % 100 < 5) {
+                active.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 120, 1));
+                active.getWorld().spawnParticle(Particle.WAX_ON, active.getLocation().add(0, 1, 0), 45, 1, 1, 1, .05);
+            }
+            if (active.getTicksLived() % 100 == 0) {
+                for (Player p : active.getWorld().getPlayers()) {
+                    if (p.getLocation().distanceSquared(active.getLocation()) < 14 * 14) {
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 1));
+                        p.getWorld().spawnParticle(Particle.REVERSE_PORTAL, p.getLocation().add(0, 1, 0), 15, .4, .5, .4, .03);
+                    }
+                }
+            }
+        }, 1L, 5L);
+    }
+
+    private void removeTimeDisplay() {
+        if (timeDisplayId != null) { Entity e = Bukkit.getEntity(timeDisplayId); if (e != null) e.remove(); timeDisplayId = null; }
+    }
+
+    private void saveTimeBossHome() {
+        getConfig().set("time-boss.spawn.world", timeBossHome.getWorld().getName());
+        getConfig().set("time-boss.spawn.x", timeBossHome.getX());
+        getConfig().set("time-boss.spawn.y", timeBossHome.getY());
+        getConfig().set("time-boss.spawn.z", timeBossHome.getZ());
+        saveConfig();
     }
 
     private boolean noPermission(CommandSender sender) { sender.sendMessage(ChatColor.RED + "Недостаточно прав."); return true; }
@@ -404,6 +643,16 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @EventHandler public void onBossDeath(EntityDeathEvent event) {
+        if (timeBossId != null && event.getEntity().getUniqueId().equals(timeBossId)) {
+            removeTimeDisplay();
+            if (timeBossBar != null) { timeBossBar.removeAll(); timeBossBar = null; }
+            event.getDrops().clear(); event.setDroppedExp(0);
+            event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), makeChronomancerSword());
+            event.getEntity().getWorld().playSound(event.getEntity().getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 2f, .75f);
+            event.getEntity().getWorld().spawnParticle(Particle.END_ROD, event.getEntity().getLocation().add(0, 1, 0), 100, 1, 1, 1, .08);
+            timeBossId = null; getConfig().set("time-boss.uuid", null); saveConfig();
+            return;
+        }
         if (bossId == null || !event.getEntity().getUniqueId().equals(bossId)) return;
         removeDisplay();
         if (bossBar != null) { bossBar.removeAll(); bossBar = null; }

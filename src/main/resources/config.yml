@@ -11,3 +11,12 @@ daggers:
   shadow-rift-range: 10.0
   shadow-rift-cooldown-seconds: 35
   invisibility-ticks: 40
+
+chronomancer:
+  evade-chance: 0.14
+  dome-duration-seconds: 12
+  dome-cooldown-seconds: 90
+time-boss:
+  autospawn: true
+  max-health: 1200.0
+  damage: 12.0

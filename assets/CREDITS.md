@@ -14,3 +14,7 @@
 
 ## Runtime model approach
 The resource pack uses Minecraft 1.21.11 item definitions and vanilla ItemDisplay entities. The boss uses an invisible Wither Skeleton for AI and hit detection, with a custom 3D ItemDisplay model following it. No ModelEngine or paid plugin is required.
+
+
+## Chronomancer models
+- Chronomancer sword and Time Archivist boss models are original block-model JSON authored for this project, using vanilla Minecraft block textures.
