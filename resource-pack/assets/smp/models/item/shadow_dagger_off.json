@@ -1,10 +1,10 @@
 {
   "parent": "minecraft:item/handheld",
   "textures": {
-    "obsidian": "minecraft:block:obsidian",
-    "blade": "minecraft:block:crying_obsidian",
-    "guard": "minecraft:block:amethyst_block",
-    "handle": "minecraft:block:polished_blackstone"
+    "obsidian": "minecraft:block/obsidian",
+    "blade": "minecraft:block/crying_obsidian",
+    "guard": "minecraft:block/amethyst_block",
+    "handle": "minecraft:block/polished_blackstone"
   },
   "elements": [
     { "from": [7, 1, 7], "to": [9, 12, 9], "faces": { "north": {"texture":"#blade"}, "south": {"texture":"#blade"}, "east": {"texture":"#blade"}, "west": {"texture":"#blade"}, "up": {"texture":"#blade"}, "down": {"texture":"#blade"} } },
