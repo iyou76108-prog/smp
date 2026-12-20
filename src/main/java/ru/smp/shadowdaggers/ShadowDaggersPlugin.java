@@ -31,7 +31,6 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     private long nextRespawnAt;
     private final Map<UUID, Long> activeCooldowns = new HashMap<>();
     private final Map<UUID, Integer> hitCounters = new HashMap<>();
-    private final Set<UUID> rewardClaimed = new HashSet<>();
     private int tickCount;
 
     @Override public void onEnable() {
@@ -47,9 +46,15 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         loadHome();
         nextRespawnAt = getConfig().getLong("boss.next-respawn-at", 0L);
         if (home != null) {
+            home.getChunk().load();
             UUID saved = UUID.fromString(getConfig().getString("boss.entity-uuid", "00000000-0000-0000-0000-000000000000"));
             Entity e = Bukkit.getEntity(saved);
             if (e instanceof WitherSkeleton ws && ws.isValid()) boss = ws;
+            if (boss == null) {
+                boss = home.getWorld().getNearbyEntities(home, 48, 48, 48).stream()
+                        .filter(entity -> entity instanceof WitherSkeleton && isBoss(entity))
+                        .map(entity -> (WitherSkeleton) entity).findFirst().orElse(null);
+            }
             if (boss == null && nextRespawnAt <= System.currentTimeMillis()) spawnBoss();
             else if (boss != null) attachBossDisplay();
         }
@@ -108,7 +113,18 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         if (!getConfig().getBoolean("daggers.owner-bound", true)) return true;
         String a = main.getItemMeta().getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING);
         String b = off.getItemMeta().getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING);
-        return a != null && a.equals(p.getUniqueId().toString()) && a.equals(b);
+        String owner = p.getUniqueId().toString();
+        if (a != null && !a.equals(owner)) return false;
+        if (b != null && !b.equals(owner)) return false;
+        if (a == null) bindOwner(main, owner);
+        if (b == null) bindOwner(off, owner);
+        return true;
+    }
+
+    private void bindOwner(ItemStack item, String owner) {
+        ItemMeta meta = item.getItemMeta();
+        meta.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, owner);
+        item.setItemMeta(meta);
     }
 
     @EventHandler public void onDamage(EntityDamageByEntityEvent event) {
@@ -175,8 +191,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @EventHandler public void onInventoryClick(InventoryClickEvent event) {
-        if (event.getWhoClicked() instanceof Player p && isDagger(event.getCurrentItem()) &&
-            event.getView().getTopInventory() != p.getInventory()) event.setCancelled(true);
+        if (event.getWhoClicked() instanceof Player p && event.getView().getTopInventory() != p.getInventory() &&
+            (isDagger(event.getCurrentItem()) || isDagger(event.getCursor()))) event.setCancelled(true);
     }
 
     @EventHandler public void onBossDeath(EntityDeathEvent event) {
@@ -186,14 +202,9 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         if (bossBar != null) bossBar.removeAll();
         boss = null;
         Player killer = ws.getKiller();
-        if (killer != null && rewardClaimed.add(killer.getUniqueId())) {
-            event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), dagger("left", killer.getUniqueId()));
-            event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), dagger("right", killer.getUniqueId()));
-        } else {
-            // The paired relics are still awarded once per defeat; killer-less deaths do not duplicate them.
-            event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), dagger("left", null));
-            event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), dagger("right", null));
-        }
+        UUID owner = killer == null ? null : killer.getUniqueId();
+        event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), dagger("left", owner));
+        event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), dagger("right", owner));
         nextRespawnAt = System.currentTimeMillis() + getConfig().getInt("boss.respawn-minutes", 60) * 60_000L;
         saveBossState();
     }
@@ -222,12 +233,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             if (damage != null) damage.setBaseValue(getConfig().getDouble("boss.damage", 12.0));
             EntityEquipment eq = entity.getEquipment();
             if (eq != null) {
-                eq.setHelmet(new ItemStack(Material.NETHERITE_HELMET));
-                eq.setChestplate(new ItemStack(Material.NETHERITE_CHESTPLATE));
-                eq.setLeggings(new ItemStack(Material.NETHERITE_LEGGINGS));
-                eq.setBoots(new ItemStack(Material.NETHERITE_BOOTS));
-                eq.setItemInMainHand(new ItemStack(Material.NETHERITE_AXE));
-                eq.setHelmetDropChance(0); eq.setChestplateDropChance(0); eq.setLeggingsDropChance(0); eq.setBootsDropChance(0); eq.setItemInMainHandDropChance(0);
+                // The server-side skeleton is an invisible hitbox; the resource-pack ItemDisplay is the visible boss model.
+                eq.setHelmet(null); eq.setChestplate(null); eq.setLeggings(null); eq.setBoots(null); eq.setItemInMainHand(null);
             }
         });
         bossBar = Bukkit.createBossBar("Повелитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_10);
@@ -240,14 +247,18 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     private void attachBossDisplay() {
         if (boss == null || !boss.isValid()) return;
         if (bossDisplay != null && bossDisplay.isValid()) bossDisplay.remove();
+        for (Entity old : boss.getWorld().getNearbyEntities(boss.getLocation(), 48, 48, 48)) {
+            if (old instanceof ItemDisplay && old.getPersistentDataContainer().has(displayKey, PersistentDataType.BYTE)) old.remove();
+        }
         ItemStack model = new ItemStack(Material.CARVED_PUMPKIN);
         ItemMeta meta = model.getItemMeta();
         meta.setCustomModelData(910003);
         model.setItemMeta(meta);
-        bossDisplay = boss.getWorld().spawn(boss.getLocation().add(0, -0.7, 0), ItemDisplay.class, display -> {
+        bossDisplay = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, display -> {
             display.setItemStack(model);
             display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             display.setPersistent(true);
+            display.setBillboard(Display.Billboard.FIXED);
             display.getPersistentDataContainer().set(displayKey, PersistentDataType.BYTE, (byte)1);
         });
     }
@@ -259,7 +270,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             return;
         }
         if (bossDisplay == null || !bossDisplay.isValid()) attachBossDisplay();
-        if (bossDisplay != null && bossDisplay.isValid()) bossDisplay.teleport(boss.getLocation().add(0, -.7, 0));
+        if (bossDisplay != null && bossDisplay.isValid()) bossDisplay.teleport(boss.getLocation());
         double max = getConfig().getDouble("boss.health", 800.0);
         if (bossBar != null) {
             bossBar.setProgress(Math.max(0, Math.min(1, boss.getHealth() / max)));
