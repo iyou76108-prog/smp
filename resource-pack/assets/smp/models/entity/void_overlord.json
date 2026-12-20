@@ -1,9 +1,9 @@
 {
   "textures": {
-    "void": "minecraft:block:obsidian",
-    "armor": "minecraft:block:crying_obsidian",
-    "soul": "minecraft:block:amethyst_block",
-    "eyes": "minecraft:block:sea_lantern"
+    "void": "minecraft:block/obsidian",
+    "armor": "minecraft:block/crying_obsidian",
+    "soul": "minecraft:block/amethyst_block",
+    "eyes": "minecraft:block/sea_lantern"
   },
   "elements": [
     { "from":[5,7,5],"to":[11,14,11],"faces":{"north":{"texture":"#armor"},"south":{"texture":"#armor"},"east":{"texture":"#armor"},"west":{"texture":"#armor"},"up":{"texture":"#soul"},"down":{"texture":"#void"}}},
