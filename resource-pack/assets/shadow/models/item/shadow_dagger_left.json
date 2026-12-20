@@ -1,10 +1,10 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "minecraft:block:crying_obsidian",
+    "particle": "minecraft:block/crying_obsidian",
     "dark": "minecraft:block/obsidian",
     "blade": "minecraft:block/amethyst_block",
-    "glow": "minecraft:block:crying_obsidian"
+    "glow": "minecraft:block/crying_obsidian"
   },
   "elements": [
     { "from": [7, 1, 7], "to": [9, 6, 9], "faces": { "north": {"texture":"#dark"}, "south": {"texture":"#dark"}, "east": {"texture":"#dark"}, "west": {"texture":"#dark"}, "up": {"texture":"#dark"}, "down": {"texture":"#dark"} } },
