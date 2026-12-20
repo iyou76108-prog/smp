@@ -459,6 +459,15 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         }
     }
 
+    // Fallback input for beast form: an empty-hand right click may be swallowed by client/plugin interaction handling.
+    // Arm swing is a reliable alternate trigger while the player has both hands cleared.
+    @EventHandler public void onBeastAnimation(PlayerAnimationEvent event) {
+        Player player = event.getPlayer();
+        if (!isBeastForm(player)) return;
+        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
+        useBeastAbility(player);
+    }
+
     @EventHandler public void onUse(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
         Player player = event.getPlayer();
