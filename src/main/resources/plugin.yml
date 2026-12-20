@@ -25,6 +25,10 @@ commands:
     description: Manage the Progenitor of the Abyss.
     usage: /abyssboss <setspawn|spawn|remove>
     permission: shadowboss.admin
+  puppetboss:
+    description: Manage the Puppeteer boss.
+    usage: /puppetboss <setspawn|spawn|remove>
+    permission: shadowboss.admin
 permissions:
   shadowdaggers.admin:
     default: op
