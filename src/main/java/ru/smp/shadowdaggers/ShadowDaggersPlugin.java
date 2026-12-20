@@ -45,10 +45,19 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         loadBossHome();
         nextRespawnAt = getConfig().getLong("boss.next-respawn-at", 0L);
         if (bossHome != null) {
-            long delay = Math.max(1L, nextRespawnAt - System.currentTimeMillis());
+            bossHome.getChunk().load();
             getServer().getScheduler().runTaskLater(this, () -> {
-                if (bossHome != null && (bossId == null || Bukkit.getEntity(bossId) == null)) spawnBoss();
-            }, Math.min(delay / 50L, 20L * 60L * 60L));
+                if (bossHome == null) return;
+                Entity existing = bossId == null ? null : Bukkit.getEntity(bossId);
+                if (existing instanceof WitherSkeleton boss && boss.isValid() && !boss.isDead()) {
+                    attachBoss(boss);
+                } else if (nextRespawnAt <= System.currentTimeMillis()) {
+                    spawnBoss();
+                } else {
+                    long remaining = Math.max(1L, nextRespawnAt - System.currentTimeMillis());
+                    getServer().getScheduler().runTaskLater(this, this::spawnBoss, remaining / 50L);
+                }
+            }, 20L);
         }
         getLogger().info("ShadowDaggers enabled for Purpur 1.21.11.");
     }
@@ -56,6 +65,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     @Override public void onDisable() {
         if (bossTask != null) bossTask.cancel();
         if (bossBar != null) bossBar.removeAll();
+        removeDisplay();
     }
 
     private ItemStack makeDagger(String role, UUID owner) {
@@ -262,11 +272,16 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         getConfig().set("boss.uuid", bossId.toString());
         getConfig().set("boss.next-respawn-at", 0L);
         saveConfig();
-        ItemDisplay display = bossHome.getWorld().spawn(bossHome, ItemDisplay.class, d -> {
+        attachBoss(boss);
+    }
+
+    private void attachBoss(WitherSkeleton boss) {
+        removeDisplay();
+        ItemDisplay display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
             ItemStack visual = new ItemStack(Material.NETHERITE_SWORD);
             ItemMeta meta = visual.getItemMeta(); meta.setCustomModelData(1003); visual.setItemMeta(meta);
             d.setItemStack(visual); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
-            d.setInvulnerable(true); d.setPersistent(true); d.setInterpolationDuration(3);
+            d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
             d.setTransformation(new Transformation(new Vector3f(0, -1.25f, 0), new AxisAngle4f(),
                     new Vector3f(1.65f, 1.65f, 1.65f), new AxisAngle4f()));
         });
@@ -292,7 +307,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                 display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
                     ItemStack item = new ItemStack(Material.NETHERITE_SWORD);
                     ItemMeta meta = item.getItemMeta(); meta.setCustomModelData(1003); item.setItemMeta(meta);
-                    d.setItemStack(item); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false); d.setInvulnerable(true);
+                    d.setItemStack(item); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false); d.setInvulnerable(true); d.setPersistent(false);
                     d.setTransformation(new Transformation(new Vector3f(0, -1.25f, 0), new AxisAngle4f(), new Vector3f(1.65f), new AxisAngle4f()));
                 });
                 displayId = display.getUniqueId();
