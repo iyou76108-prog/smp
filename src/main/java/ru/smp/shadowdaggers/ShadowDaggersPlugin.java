@@ -152,7 +152,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         long now = System.currentTimeMillis();
         long ready = activeCooldowns.getOrDefault(p.getUniqueId(), 0L);
         if (now < ready) {
-            p.sendActionBar(ChatColor.DARK_PURPLE + "Разлом Теней перезаряжается: " + ((ready - now + 999) / 1000) + "с");
+            p.sendMessage(ChatColor.DARK_PURPLE + "Разлом Теней перезаряжается: " + ((ready - now + 999) / 1000) + "с");
             return;
         }
         LivingEntity target = nearestTarget(p, getConfig().getDouble("daggers.active-range", 10.0));
@@ -246,6 +246,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     private void attachBossDisplay() {
         if (boss == null || !boss.isValid()) return;
+        if (bossBar == null) bossBar = Bukkit.createBossBar("Повелитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_10);
         if (bossDisplay != null && bossDisplay.isValid()) bossDisplay.remove();
         for (Entity old : boss.getWorld().getNearbyEntities(boss.getLocation(), 48, 48, 48)) {
             if (old instanceof ItemDisplay && old.getPersistentDataContainer().has(displayKey, PersistentDataType.BYTE)) old.remove();
