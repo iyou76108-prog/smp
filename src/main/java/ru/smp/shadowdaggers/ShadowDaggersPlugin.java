@@ -298,10 +298,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         player.removePotionEffect(PotionEffectType.INVISIBILITY);
         player.removePotionEffect(PotionEffectType.RESISTANCE);
         player.removePotionEffect(PotionEffectType.SPEED);
-        player.removePotionEffect(PotionEffectType.HUNGER);
-        player.removePotionEffect(PotionEffectType.SLOWNESS);
-        player.removePotionEffect(PotionEffectType.MINING_FATIGUE);
-        player.removePotionEffect(PotionEffectType.WEAKNESS);
+        // Fatigue effects are allowed to fade naturally for up to four seconds after leaving the form.
         PotionEffect previous = beastPreviousInvisibility.remove(id);
         if (previous != null) player.addPotionEffect(previous);
         beastStartedAt.remove(id);
