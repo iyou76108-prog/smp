@@ -1,33 +1,45 @@
 # Shadow Daggers — Purpur 1.21.11
 
-A custom SMP plugin featuring the Shadow Daggers and the Void Overlord world boss.
+Plugin and resource pack for a paired legendary weapon and an anchored open-world boss.
 
 ## Target
-- Minecraft: 1.21.11
-- Server: Purpur (Paper API compatible)
-- Java: 21
-- Build: Maven
+- Purpur 1.21.11
+- Java 21
+- Maven / Paper API compatible
 
-## Current design
-- Two unique daggers are required: one in the main hand and one in the offhand.
-- The paired weapon is disabled if either hand does not contain its matching dagger.
-- Right-click activates **Shadow Rift**: blink behind the nearest valid target within 10 blocks, deal 4 damage (2 hearts), then grant 2 seconds of invisibility. Cooldown: 35 seconds.
-- The Void Overlord is anchored to an admin-set spawn point with a 35-block leash.
-- The boss has 800 HP, four attack patterns, a boss bar, and a 60-minute respawn delay.
-- Boss reward is a one-time paired dagger drop per boss defeat.
+## Current implementation
+- Both daggers are required: main-hand dagger I + off-hand dagger II. Any other combination disables the special hit damage and active ability.
+- Daggers are owner-bound, cannot be dropped, cannot be used by another player, and are restored to the owner after death.
+- Right-click activates **Shadow Rift**: teleport behind the nearest living target within 10 blocks, deal 4 hearts of damage, then grant 2 seconds of invisibility. Cooldown: 35 seconds.
+- The Void Overlord is an invisible Wither Skeleton hitbox with a custom 3D ItemDisplay visual, anchored to an admin-set spawn point with a 35-block leash.
+- Boss: 800 HP, 12 attack damage, boss bar, shadow rift/darkness/minion attacks, enrage at 25% HP, 60-minute respawn.
+- Defeating the boss drops both daggers, bound to the killer.
 
 ## Build
 ```bash
 mvn clean package
 ```
-The plugin jar will be in `target/`.
+Jar: `target/ShadowDaggers-1.0.0.jar`.
 
 ## Setup
-1. Build with Java 21 and Maven.
-2. Put the jar in `plugins/` and start the server once.
-3. Set the boss location with `/shadowboss setspawn`.
-4. Spawn it with `/shadowboss spawn`.
-5. Give paired daggers with `/shadowdaggers give <player>` (admin/testing command).
+1. Build with Java 21.
+2. Copy the jar from `target/` to the server's `plugins/` folder.
+3. Zip the contents of `resource-pack/` and configure that zip as the server resource pack.
+4. Restart the server.
+5. Set the boss location: `/shadowboss setspawn`.
+6. Spawn the boss: `/shadowboss spawn`.
+
+## Commands
+- `/shadowdaggers give <player>`
+- `/shadowboss setspawn`
+- `/shadowboss spawn`
+- `/shadowboss remove`
+- `/shadowboss reload`
 
 ## Resource pack / model credits
-The repository will include custom resource-pack models. Third-party model references and required attribution are recorded in `assets/CREDITS.md`.
+- Editable dagger source reference: [Young Kitsune Dagger by FrenchKrab](https://github.com/FrenchKrab/mc-blockbench-models), CC BY 4.0. Included under `assets/models/source/`.
+- Visual reference for the boss: [Soulfire (Boss) by @polyjo](https://blockbenchworkshop.com/model/polyjo/soulfire-boss), CC BY 4.0. The original download endpoint was not available to the build environment; the in-game boss silhouette in `resource-pack/assets/smp/models/entity/void_overlord.json` is hand-authored for this pack.
+- Full attribution and changes: `assets/CREDITS.md`.
+
+## Client model format
+The pack uses the 1.21.11 item-definition format (resource-pack format 75) and numeric `minecraft:custom_model_data` values 1001–1003.
