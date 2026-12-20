@@ -210,7 +210,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                     display = beastDisplays.get(id);
                 }
                 if (display != null) {
-                    Location visual = player.getLocation().clone().add(0, 1.0, 0);\n                    visual.setYaw(player.getLocation().getYaw());
+                    Location visual = player.getLocation().clone().add(0, 1.0, 0);
+                    visual.setYaw(player.getLocation().getYaw());
                     display.teleport(visual);
                     display.setRotation(player.getLocation().getYaw(), 0);
                 }
@@ -277,13 +278,16 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         ItemMeta meta = model.getItemMeta();
         meta.setCustomModelData(1007);
         model.setItemMeta(meta);
-        Location modelLocation = player.getLocation().clone().add(0, 1.0, 0);\n        ItemDisplay display = player.getWorld().spawn(modelLocation, ItemDisplay.class, d -> {\n            d.setItemStack(model);
+        Location modelLocation = player.getLocation().clone().add(0, 1.0, 0);
+        ItemDisplay display = player.getWorld().spawn(modelLocation, ItemDisplay.class, d -> {
+            d.setItemStack(model);
             d.setBillboard(Display.Billboard.FIXED);
             d.setGravity(false);
             d.setInvulnerable(true);
             d.setPersistent(false);
             d.setInterpolationDuration(2);
-            d.setTransformation(new Transformation(new Vector3f(0, 0, 0),\n                    new AxisAngle4f(), new Vector3f(2.0f, 2.0f, 2.0f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 0, 0),
+                    new AxisAngle4f(), new Vector3f(2.0f, 2.0f, 2.0f), new AxisAngle4f()));
         });
         beastDisplays.put(player.getUniqueId(), display);
     }
@@ -737,7 +741,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         ItemDisplay display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
             d.setItemStack(model); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
             d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
-            d.setTransformation(new Transformation(new Vector3f(0, 1.25f, 0),\n                    new AxisAngle4f(), new Vector3f(2.6f, 2.6f, 2.6f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 1.25f, 0),
+                    new AxisAngle4f(), new Vector3f(2.6f, 2.6f, 2.6f), new AxisAngle4f()));
         });
         abyssBossDisplayId = display.getUniqueId();
         abyssBossBar = Bukkit.createBossBar(ChatColor.DARK_PURPLE + "Прародитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_12);
@@ -911,7 +916,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             d.setGravity(false);
             d.setInvulnerable(true);
             d.setPersistent(false);
-            d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0),\n                    new AxisAngle4f(), new Vector3f(2.0f, 2.0f, 2.0f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0),
+                    new AxisAngle4f(), new Vector3f(2.0f, 2.0f, 2.0f), new AxisAngle4f()));
         });
         timeDisplayId = display.getUniqueId();
         timeBossBar = Bukkit.createBossBar(ChatColor.GOLD + "Архивариус Последней Секунды", BarColor.YELLOW, BarStyle.SEGMENTED_10);
@@ -1014,7 +1020,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             ItemMeta meta = visual.getItemMeta(); meta.setCustomModelData(1003); visual.setItemMeta(meta);
             d.setItemStack(visual); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
             d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
-            d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0), new AxisAngle4f(),\n                    new Vector3f(1.9f, 1.9f, 1.9f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0), new AxisAngle4f(),
+                    new Vector3f(1.9f, 1.9f, 1.9f), new AxisAngle4f()));
         });
         displayId = display.getUniqueId();
         bossBar = Bukkit.createBossBar(ChatColor.DARK_PURPLE + "Повелитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_10);
