@@ -17,7 +17,7 @@ Plugin and resource pack for a paired legendary weapon and an anchored open-worl
 
 ## Build
 ```bash
-mvn clean package
+mvn package
 ```
 Jar: `target/ShadowDaggers-1.0.0.jar`.
 
