@@ -4,7 +4,7 @@
 - Creator/source: FrenchKrab, [mc-blockbench-models](https://github.com/FrenchKrab/mc-blockbench-models)
 - Original file: `tools/young_kitsune_dagger.bbmodel`
 - License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
-- Changes: included as editable reference; the in-game Shadow Daggers are separate custom item models derived for this project.
+- Changes: the source .bbmodel is included as an editable reference; its 3D geometry and embedded texture were adapted into the two in-game resource-pack dagger models. Names, lore, item behavior, and left/right display transforms were authored for this project.
 
 ## Soulfire (Boss) visual reference
 - Creator: @polyjo, [Soulfire (Boss)](https://blockbenchworkshop.com/model/polyjo/soulfire-boss)
