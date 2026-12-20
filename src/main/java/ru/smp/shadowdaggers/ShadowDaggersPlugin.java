@@ -315,8 +315,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                 boss.getWorld().playSound(boss.getLocation(), Sound.ENTITY_WITHER_SPAWN, 2f, .65f);
                 boss.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, boss.getLocation().add(0, 1, 0), 90, 1, 1, 1, .08);
             }
-            long tick = Bukkit.getCurrentTick();
-            if (tick - lastBossAbility.getOrDefault(bossId, 0L) >= 100) {
+            long tick = System.currentTimeMillis();
+            if (tick - lastBossAbility.getOrDefault(bossId, 0L) >= 5_000L) {
                 lastBossAbility.put(bossId, tick);
                 bossAbility(boss);
             }
@@ -344,7 +344,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         } else {
             for (int i = 0; i < 3; i++) {
                 Vex minion = boss.getWorld().spawn(boss.getLocation().add((i - 1) * 1.4, 1, 1), Vex.class);
-                minion.setTarget(target); minion.setLimitedLife(true); minion.setLimitedLifeTicks(20 * 12);
+                minion.setTarget(target); minion.setLimitedLifetime(true); minion.setLimitedLifetimeTicks(20 * 12);
                 minion.setCustomName(ChatColor.DARK_PURPLE + "Тень Повелителя");
             }
             boss.getWorld().playSound(boss.getLocation(), Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1f, .7f);
