@@ -2,7 +2,7 @@
   "parent": "shadow:item/shadow_dagger_left",
   "textures": {
     "particle": "minecraft:block:amethyst_block",
-    "dark": "minecraft:block:crying_obsidian",
+    "dark": "minecraft:block/crying_obsidian",
     "blade": "minecraft:block:amethyst_block",
     "glow": "minecraft:block:amethyst_block"
   },
