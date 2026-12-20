@@ -15,8 +15,14 @@ jobs:
           cache: maven
       - name: Build plugin
         run: mvn --batch-mode package
-      - name: Upload plugin jar
+      - name: Package resource pack
+        run: |
+          cd resource-pack
+          zip -r ../target/ShadowDaggers-ResourcePack-1.21.11.zip .
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ShadowDaggers-1.0.0
-          path: target/ShadowDaggers-1.0.0.jar
+          path: |
+            target/ShadowDaggers-1.0.0.jar
+            target/ShadowDaggers-ResourcePack-1.21.11.zip
