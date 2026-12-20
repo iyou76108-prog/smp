@@ -17,6 +17,10 @@ commands:
     description: Manage the Void Overlord.
     usage: /shadowboss <setspawn|spawn|remove|reload>
     permission: shadowboss.admin
+  abyssheart:
+    description: Give the Heart of the Abyss.
+    usage: /abyssheart give <player>
+    permission: shadowdaggers.admin
 permissions:
   shadowdaggers.admin:
     default: op

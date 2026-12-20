@@ -27,7 +27,15 @@ import org.joml.Vector3f;
 import java.util.*;
 
 public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, CommandExecutor {
-    private NamespacedKey roleKey, ownerKey, chronoWeaponKey;
+    private NamespacedKey roleKey, ownerKey, chronoWeaponKey, abyssHeartKey;
+    private final Set<UUID> beastForms = new HashSet<>();
+    private final Map<UUID, Long> beastStartedAt = new HashMap<>();
+    private final Map<UUID, ItemDisplay> beastDisplays = new HashMap<>();
+    private final Map<UUID, ItemStack[]> beastEquipment = new HashMap<>();
+    private final Map<UUID, Double> beastOriginalScale = new HashMap<>();
+    private final Map<UUID, PotionEffect> beastPreviousInvisibility = new HashMap<>();
+    private final Map<UUID, Long> beastAbilityCooldowns = new HashMap<>();
+    private BukkitTask beastTask;
     private final Map<UUID, Map<UUID, Integer>> timeMarks = new HashMap<>();
     private final Set<UUID> activeTimeDomes = new HashSet<>();
     private UUID timeBossId, timeDisplayId;
@@ -49,9 +57,12 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         roleKey = new NamespacedKey(this, "dagger_role");
         ownerKey = new NamespacedKey(this, "bound_owner");
         chronoWeaponKey = new NamespacedKey(this, "chronomancer");
+        abyssHeartKey = new NamespacedKey(this, "abyss_heart");
         Objects.requireNonNull(getCommand("shadowdaggers")).setExecutor(this);
         Objects.requireNonNull(getCommand("shadowboss")).setExecutor(this);
         Objects.requireNonNull(getCommand("timeboss")).setExecutor(this);
+        Objects.requireNonNull(getCommand("abyssheart")).setExecutor(this);
+        startBeastTicker();
         getServer().getPluginManager().registerEvents(this, this);
         loadBossHome();
         loadTimeBossHome();
@@ -75,6 +86,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @Override public void onDisable() {
+        if (beastTask != null) beastTask.cancel();
+        for (Player player : Bukkit.getOnlinePlayers()) if (isBeastForm(player)) endBeastForm(player, false);
         if (bossTask != null) bossTask.cancel();
         if (bossBar != null) bossBar.removeAll();
         removeDisplay();
@@ -143,6 +156,192 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         meta.getPersistentDataContainer().set(chronoWeaponKey, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private boolean isAbyssHeart(ItemStack item) {
+        return item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(abyssHeartKey, PersistentDataType.BYTE);
+    }
+
+    private ItemStack makeAbyssHeart() {
+        ItemStack item = new ItemStack(Material.NETHERITE_SWORD);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Сердце Бездны");
+        meta.setLore(List.of(ChatColor.LIGHT_PURPLE + "Легендарный артефакт превращения",
+                ChatColor.GRAY + "ПКМ: принять или использовать Облик Зверя",
+                ChatColor.GRAY + "F: выйти из формы",
+                ChatColor.DARK_GRAY + "Долгое пребывание истощает носителя"));
+        meta.setCustomModelData(1006);
+        meta.setUnbreakable(true);
+        meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
+        meta.getPersistentDataContainer().set(abyssHeartKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private boolean isBeastForm(Player player) {
+        return beastForms.contains(player.getUniqueId());
+    }
+
+    private void startBeastTicker() {
+        beastTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (UUID id : new HashSet<>(beastForms)) {
+                Player player = Bukkit.getPlayer(id);
+                if (player == null || !player.isOnline() || player.isDead()) {
+                    if (player != null) endBeastForm(player, false);
+                    continue;
+                }
+                ItemDisplay display = beastDisplays.get(id);
+                if (display == null || !display.isValid()) {
+                    spawnBeastDisplay(player);
+                    display = beastDisplays.get(id);
+                }
+                if (display != null) {
+                    Location visual = player.getLocation().clone();
+                    visual.setYaw(player.getLocation().getYaw());
+                    display.teleport(visual);
+                    display.setRotation(player.getLocation().getYaw(), 0);
+                }
+                long elapsed = (System.currentTimeMillis() - beastStartedAt.getOrDefault(id, System.currentTimeMillis())) / 1000L;
+                applyBeastFatigue(player, elapsed);
+                if (player.getTicksLived() % 10 == 0) {
+                    player.getWorld().spawnParticle(Particle.SOUL, player.getLocation().add(0, 1.3, 0), 2, .35, .5, .35, .01);
+                    player.getWorld().spawnParticle(Particle.REVERSE_PORTAL, player.getLocation().add(0, 1.4, 0), 1, .2, .35, .2, .01);
+                }
+            }
+        }, 1L, 1L);
+    }
+
+    private void applyBeastFatigue(Player player, long seconds) {
+        if (seconds >= 30) player.addPotionEffect(new PotionEffect(PotionEffectType.HUNGER, 80, seconds >= 150 ? 1 : 0, true, false, true));
+        if (seconds >= 60) player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, seconds >= 150 ? 1 : 0, true, false, true));
+        if (seconds >= 90) player.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 80, 0, true, false, true));
+        if (seconds >= 120) player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 80, 0, true, false, true));
+        if (seconds >= 150 && player.getTicksLived() % 40 == 0) {
+            player.sendActionBar(ChatColor.DARK_PURPLE + "Сердце Бездны пожирает силы...");
+            player.getWorld().spawnParticle(Particle.ASH, player.getLocation().add(0, 1, 0), 18, .45, .6, .45, .02);
+        }
+    }
+
+    private void startBeastForm(Player player) {
+        UUID id = player.getUniqueId();
+        if (isBeastForm(player)) return;
+        beastForms.add(id);
+        beastStartedAt.put(id, System.currentTimeMillis());
+        beastEquipment.put(id, new ItemStack[] {
+                cloneItem(player.getInventory().getItemInMainHand()),
+                cloneItem(player.getInventory().getItemInOffHand()),
+                cloneItem(player.getInventory().getHelmet()),
+                cloneItem(player.getInventory().getChestplate()),
+                cloneItem(player.getInventory().getLeggings()),
+                cloneItem(player.getInventory().getBoots())
+        });
+        PotionEffect invis = player.getPotionEffect(PotionEffectType.INVISIBILITY);
+        if (invis != null) beastPreviousInvisibility.put(id, invis);
+        AttributeInstance scale = player.getAttribute(Attribute.SCALE);
+        if (scale != null) {
+            beastOriginalScale.put(id, scale.getBaseValue());
+            scale.setBaseValue(1.65);
+        }
+        player.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
+        player.getInventory().setItemInOffHand(new ItemStack(Material.AIR));
+        player.getInventory().setArmorContents(new ItemStack[] {new ItemStack(Material.AIR), new ItemStack(Material.AIR), new ItemStack(Material.AIR), new ItemStack(Material.AIR)});
+        player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 20 * 60 * 10, 0, true, false, false));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 20 * 60 * 10, 0, true, false, true));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 60 * 10, 0, true, false, true));
+        spawnBeastDisplay(player);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 1.5f, .55f);
+        player.getWorld().spawnParticle(Particle.REVERSE_PORTAL, player.getLocation().add(0, 1, 0), 100, .8, 1.1, .8, .08);
+        player.sendTitle(ChatColor.DARK_PURPLE + "ОБЛИК ЗВЕРЯ", ChatColor.LIGHT_PURPLE + "Сердце Бездны пробудилось", 5, 35, 10);
+        player.sendMessage(ChatColor.GRAY + "Нажми F, чтобы выйти из формы. ПКМ — прыжок, Shift + ПКМ — рёв.");
+    }
+
+    private ItemStack cloneItem(ItemStack item) {
+        return item == null ? new ItemStack(Material.AIR) : item.clone();
+    }
+
+    private void spawnBeastDisplay(Player player) {
+        ItemStack model = new ItemStack(Material.NETHERITE_SWORD);
+        ItemMeta meta = model.getItemMeta();
+        meta.setCustomModelData(1007);
+        model.setItemMeta(meta);
+        ItemDisplay display = player.getWorld().spawn(player.getLocation(), ItemDisplay.class, d -> {
+            d.setItemStack(model);
+            d.setBillboard(Display.Billboard.FIXED);
+            d.setGravity(false);
+            d.setInvulnerable(true);
+            d.setPersistent(false);
+            d.setInterpolationDuration(2);
+            d.setTransformation(new Transformation(new Vector3f(-.5f, -1.0f, -.5f),
+                    new AxisAngle4f(), new Vector3f(2.85f, 2.85f, 2.85f), new AxisAngle4f()));
+        });
+        beastDisplays.put(player.getUniqueId(), display);
+    }
+
+    private void endBeastForm(Player player, boolean announce) {
+        UUID id = player.getUniqueId();
+        if (!beastForms.remove(id)) return;
+        ItemDisplay display = beastDisplays.remove(id);
+        if (display != null && display.isValid()) display.remove();
+        ItemStack[] saved = beastEquipment.remove(id);
+        if (saved != null) {
+            player.getInventory().setItemInMainHand(saved[0]);
+            player.getInventory().setItemInOffHand(saved[1]);
+            player.getInventory().setHelmet(saved[2]);
+            player.getInventory().setChestplate(saved[3]);
+            player.getInventory().setLeggings(saved[4]);
+            player.getInventory().setBoots(saved[5]);
+        }
+        Double oldScale = beastOriginalScale.remove(id);
+        AttributeInstance scale = player.getAttribute(Attribute.SCALE);
+        if (scale != null && oldScale != null) scale.setBaseValue(oldScale);
+        player.removePotionEffect(PotionEffectType.INVISIBILITY);
+        player.removePotionEffect(PotionEffectType.RESISTANCE);
+        player.removePotionEffect(PotionEffectType.SPEED);
+        player.removePotionEffect(PotionEffectType.HUNGER);
+        player.removePotionEffect(PotionEffectType.SLOWNESS);
+        player.removePotionEffect(PotionEffectType.MINING_FATIGUE);
+        player.removePotionEffect(PotionEffectType.WEAKNESS);
+        PotionEffect previous = beastPreviousInvisibility.remove(id);
+        if (previous != null) player.addPotionEffect(previous);
+        beastStartedAt.remove(id);
+        beastAbilityCooldowns.remove(id);
+        if (announce && player.isOnline()) {
+            player.getWorld().spawnParticle(Particle.POOF, player.getLocation().add(0, 1, 0), 35, .5, .7, .5, .04);
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1f, .8f);
+            player.sendTitle(ChatColor.GRAY + "ФОРМА РАССЕЯЛАСЬ", ChatColor.DARK_PURPLE + "Сердце Бездны затихло", 5, 25, 10);
+        }
+    }
+
+    private void useBeastAbility(Player player) {
+        long now = System.currentTimeMillis();
+        long ready = beastAbilityCooldowns.getOrDefault(player.getUniqueId(), 0L);
+        if (now < ready) {
+            player.sendActionBar(ChatColor.DARK_PURPLE + "Способность перезаряжается: " + ((ready - now + 999) / 1000) + "с");
+            return;
+        }
+        if (player.isSneaking()) {
+            beastAbilityCooldowns.put(player.getUniqueId(), now + 18_000L);
+            Location center = player.getLocation();
+            player.getWorld().playSound(center, Sound.ENTITY_RAVAGER_ROAR, 1.6f, .55f);
+            player.getWorld().spawnParticle(Particle.SONIC_BOOM, center.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
+            player.getWorld().spawnParticle(Particle.REVERSE_PORTAL, center.clone().add(0, 1, 0), 100, 4, 1.2, 4, .08);
+            for (Entity entity : player.getNearbyEntities(6, 4, 6)) {
+                if (!(entity instanceof LivingEntity target) || target.getUniqueId().equals(player.getUniqueId())) continue;
+                target.damage(7.0, player);
+                target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 1));
+                target.getWorld().spawnParticle(Particle.SWEEP_ATTACK, target.getLocation().add(0, 1, 0), 8, .4, .5, .4, .02);
+            }
+            player.sendActionBar(ChatColor.DARK_PURPLE + "Рёв Бездны");
+        } else {
+            beastAbilityCooldowns.put(player.getUniqueId(), now + 12_000L);
+            Vector direction = player.getLocation().getDirection().normalize();
+            player.setVelocity(direction.multiply(1.35).setY(.7));
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_RAVAGER_STEP, 1.2f, .7f);
+            player.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, player.getLocation().add(0, 1, 0), 45, .6, .8, .6, .06);
+            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, player.getLocation().add(0, .7, 0), 12, .5, .5, .5, .02);
+            player.sendActionBar(ChatColor.LIGHT_PURPLE + "Прыжок Хищника");
+        }
     }
 
     private void activateTimeDome(Player owner) {
@@ -216,6 +415,11 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             return;
         }
         if (!(event.getDamager() instanceof Player player)) return;
+        if (isBeastForm(player)) {
+            event.setDamage(event.getDamage() + 4.0);
+            player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, event.getEntity().getLocation().add(0, 1, 0), 10, .45, .55, .45, .02);
+            player.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, event.getEntity().getLocation().add(0, 1, 0), 14, .3, .45, .3, .025);
+        }
         if (isChronomancer(player.getInventory().getItemInMainHand()) && event.getEntity() instanceof LivingEntity target) {
             Map<UUID, Integer> marks = timeMarks.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>());
             int count = marks.merge(target.getUniqueId(), 1, (oldValue, one) -> Math.min(3, oldValue + 1));
@@ -247,7 +451,17 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     @EventHandler public void onUse(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
         Player player = event.getPlayer();
+        if (isBeastForm(player)) {
+            event.setCancelled(true);
+            useBeastAbility(player);
+            return;
+        }
         ItemStack held = player.getInventory().getItemInMainHand();
+        if (isAbyssHeart(held)) {
+            event.setCancelled(true);
+            startBeastForm(player);
+            return;
+        }
         if (isChronomancer(held)) {
             event.setCancelled(true);
             activateTimeDome(player);
@@ -296,11 +510,18 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @EventHandler public void onDrop(PlayerDropItemEvent event) {
-        if (isBoundDagger(event.getItemDrop().getItemStack())) event.setCancelled(true);
+        if (isBeastForm(event.getPlayer()) || isBoundDagger(event.getItemDrop().getItemStack())) event.setCancelled(true);
+    }
+
+    @EventHandler public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        if (!isBeastForm(event.getPlayer())) return;
+        event.setCancelled(true);
+        endBeastForm(event.getPlayer(), true);
     }
 
     @EventHandler public void onInventoryMove(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (isBeastForm(player)) { event.setCancelled(true); return; }
         ItemStack current = event.getCurrentItem();
         if (isBoundDagger(current) && !player.getUniqueId().equals(daggerOwner(current))) event.setCancelled(true);
         if (event.getCursor() != null && isBoundDagger(event.getCursor())
@@ -309,6 +530,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     @EventHandler public void onInventoryDrag(InventoryDragEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (isBeastForm(player)) { event.setCancelled(true); return; }
         if (isBoundDagger(event.getOldCursor()) && !player.getUniqueId().equals(daggerOwner(event.getOldCursor()))) {
             event.setCancelled(true);
             return;
@@ -329,6 +551,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     @EventHandler public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
+        if (isBeastForm(player)) endBeastForm(player, false);
         List<ItemStack> kept = new ArrayList<>();
         for (ItemStack item : event.getDrops()) {
             if (isBoundDagger(item) && player.getUniqueId().equals(daggerOwner(item))) kept.add(item.clone());
@@ -350,9 +573,24 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         });
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent event) { hitCounts.remove(event.getPlayer().getUniqueId()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) {
+        if (isBeastForm(event.getPlayer())) endBeastForm(event.getPlayer(), false);
+        hitCounts.remove(event.getPlayer().getUniqueId());
+    }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("abyssheart")) {
+            if (!sender.hasPermission("shadowdaggers.admin")) return noPermission(sender);
+            if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null) { sender.sendMessage(ChatColor.RED + "Игрок должен быть онлайн."); return true; }
+                target.getInventory().addItem(makeAbyssHeart());
+                sender.sendMessage(ChatColor.LIGHT_PURPLE + "Сердце Бездны выдано игроку " + target.getName() + ".");
+                return true;
+            }
+            sender.sendMessage(ChatColor.YELLOW + "/abyssheart give <player>");
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("shadowdaggers")) {
             if (!sender.hasPermission("shadowdaggers.admin")) return noPermission(sender);
             if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
