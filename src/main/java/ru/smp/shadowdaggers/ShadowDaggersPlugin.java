@@ -51,6 +51,13 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     private BossBar bossBar;
     private BukkitTask bossTask;
     private long nextRespawnAt;
+    private NamespacedKey abyssBossTag;
+    private UUID abyssBossId, abyssBossDisplayId;
+    private Location abyssBossHome;
+    private BossBar abyssBossBar;
+    private BukkitTask abyssBossTask;
+    private long abyssNextAbilityAt;
+    private int abyssBossPhase = 1;
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -58,14 +65,17 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         ownerKey = new NamespacedKey(this, "bound_owner");
         chronoWeaponKey = new NamespacedKey(this, "chronomancer");
         abyssHeartKey = new NamespacedKey(this, "abyss_heart");
+        abyssBossTag = new NamespacedKey(this, "abyss_progenitor");
         Objects.requireNonNull(getCommand("shadowdaggers")).setExecutor(this);
         Objects.requireNonNull(getCommand("shadowboss")).setExecutor(this);
         Objects.requireNonNull(getCommand("timeboss")).setExecutor(this);
         Objects.requireNonNull(getCommand("abyssheart")).setExecutor(this);
+        Objects.requireNonNull(getCommand("abyssboss")).setExecutor(this);
         startBeastTicker();
         getServer().getPluginManager().registerEvents(this, this);
         loadBossHome();
         loadTimeBossHome();
+        loadAbyssBossHome();
         nextRespawnAt = getConfig().getLong("boss.next-respawn-at", 0L);
         if (bossHome != null) {
             bossHome.getChunk().load();
@@ -92,6 +102,9 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         if (bossBar != null) bossBar.removeAll();
         removeDisplay();
         if (timeBossTask != null) timeBossTask.cancel();
+        if (abyssBossTask != null) abyssBossTask.cancel();
+        if (abyssBossBar != null) abyssBossBar.removeAll();
+        removeAbyssBossDisplay();
         if (timeBossBar != null) timeBossBar.removeAll();
         removeTimeDisplay();
     }
@@ -588,6 +601,40 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             sender.sendMessage(ChatColor.YELLOW + "/abyssheart give <player>");
             return true;
         }
+        if (command.getName().equalsIgnoreCase("abyssboss")) {
+            if (!sender.hasPermission("shadowboss.admin")) return noPermission(sender);
+            if (args.length == 0) { sender.sendMessage(ChatColor.YELLOW + "/abyssboss setspawn|spawn|remove"); return true; }
+            switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "setspawn" -> {
+                    if (!(sender instanceof Player p)) { sender.sendMessage("Только игрок может задать точку."); return true; }
+                    abyssBossHome = p.getLocation().getBlock().getLocation().add(.5, 0, .5);
+                    abyssBossHome.getChunk().setForceLoaded(true);
+                    getConfig().set("abyss-boss.spawn.world", abyssBossHome.getWorld().getName());
+                    getConfig().set("abyss-boss.spawn.x", abyssBossHome.getX());
+                    getConfig().set("abyss-boss.spawn.y", abyssBossHome.getY());
+                    getConfig().set("abyss-boss.spawn.z", abyssBossHome.getZ());
+                    saveConfig();
+                    sender.sendMessage(ChatColor.DARK_PURPLE + "Точка Прародителя Бездны сохранена.");
+                }
+                case "spawn" -> {
+                    if (abyssBossHome == null) { sender.sendMessage(ChatColor.RED + "Сначала /abyssboss setspawn."); return true; }
+                    if (abyssBossId != null && Bukkit.getEntity(abyssBossId) != null) { sender.sendMessage(ChatColor.RED + "Прародитель уже существует."); return true; }
+                    spawnAbyssBoss();
+                    sender.sendMessage(ChatColor.LIGHT_PURPLE + "Прародитель Бездны пробуждён!");
+                }
+                case "remove" -> {
+                    Entity e = abyssBossId == null ? null : Bukkit.getEntity(abyssBossId);
+                    if (e != null) e.remove();
+                    abyssBossId = null; removeAbyssBossDisplay();
+                    if (abyssBossBar != null) { abyssBossBar.removeAll(); abyssBossBar = null; }
+                    if (abyssBossTask != null) { abyssBossTask.cancel(); abyssBossTask = null; }
+                    getConfig().set("abyss-boss.uuid", null); saveConfig();
+                    sender.sendMessage(ChatColor.GREEN + "Прародитель Бездны удалён.");
+                }
+                default -> sender.sendMessage(ChatColor.YELLOW + "/abyssboss setspawn|spawn|remove");
+            }
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("shadowdaggers")) {
             if (!sender.hasPermission("shadowdaggers.admin")) return noPermission(sender);
             if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
@@ -640,6 +687,177 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             return true;
         }
         return false;
+    }
+
+    private void loadAbyssBossHome() {
+        String worldName = getConfig().getString("abyss-boss.spawn.world");
+        if (worldName == null) return;
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) return;
+        abyssBossHome = new Location(world, getConfig().getDouble("abyss-boss.spawn.x"),
+                getConfig().getDouble("abyss-boss.spawn.y"), getConfig().getDouble("abyss-boss.spawn.z"));
+        abyssBossHome.getChunk().setForceLoaded(true);
+        String raw = getConfig().getString("abyss-boss.uuid");
+        if (raw != null) try { abyssBossId = UUID.fromString(raw); } catch (IllegalArgumentException ignored) {}
+        world.getChunkAt(abyssBossHome).load();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            Entity current = abyssBossId == null ? null : Bukkit.getEntity(abyssBossId);
+            if (current instanceof WitherSkeleton skeleton && skeleton.isValid() && !skeleton.isDead()) attachAbyssBoss(skeleton);
+        }, 30L);
+    }
+
+    private void spawnAbyssBoss() {
+        if (abyssBossHome == null || abyssBossHome.getWorld() == null) return;
+        abyssBossHome.getChunk().setForceLoaded(true);
+        WitherSkeleton boss = abyssBossHome.getWorld().spawn(abyssBossHome, WitherSkeleton.class, e -> {
+            e.setCustomName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Прародитель Бездны");
+            e.setCustomNameVisible(true); e.setPersistent(true); e.setRemoveWhenFarAway(false);
+            e.setCanPickupItems(false); e.setInvisible(true);
+            e.getPersistentDataContainer().set(abyssBossTag, PersistentDataType.BYTE, (byte) 1);
+            AttributeInstance hp = e.getAttribute(Attribute.MAX_HEALTH);
+            if (hp != null) hp.setBaseValue(1800.0);
+            e.setHealth(1800.0);
+            AttributeInstance damage = e.getAttribute(Attribute.ATTACK_DAMAGE);
+            if (damage != null) damage.setBaseValue(16.0);
+            AttributeInstance speed = e.getAttribute(Attribute.MOVEMENT_SPEED);
+            if (speed != null) speed.setBaseValue(.28);
+            AttributeInstance scale = e.getAttribute(Attribute.SCALE);
+            if (scale != null) scale.setBaseValue(1.5);
+        });
+        abyssBossId = boss.getUniqueId();
+        abyssBossPhase = 1;
+        abyssNextAbilityAt = 0L;
+        getConfig().set("abyss-boss.uuid", abyssBossId.toString());
+        saveConfig();
+        attachAbyssBoss(boss);
+    }
+
+    private void attachAbyssBoss(WitherSkeleton boss) {
+        removeAbyssBossDisplay();
+        ItemStack model = new ItemStack(Material.NETHERITE_SWORD);
+        ItemMeta meta = model.getItemMeta(); meta.setCustomModelData(1008); model.setItemMeta(meta);
+        ItemDisplay display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
+            d.setItemStack(model); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
+            d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
+            d.setTransformation(new Transformation(new Vector3f(-.9f, -1.35f, -.9f),
+                    new AxisAngle4f(), new Vector3f(3.2f, 3.2f, 3.2f), new AxisAngle4f()));
+        });
+        abyssBossDisplayId = display.getUniqueId();
+        abyssBossBar = Bukkit.createBossBar(ChatColor.DARK_PURPLE + "Прародитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_12);
+        abyssBossBar.setVisible(true);
+        if (abyssBossTask != null) abyssBossTask.cancel();
+        abyssBossTask = Bukkit.getScheduler().runTaskTimer(this, () -> tickAbyssBoss(boss), 1L, 5L);
+    }
+
+    private void tickAbyssBoss(WitherSkeleton boss) {
+        if (!boss.isValid() || boss.isDead()) {
+            removeAbyssBossDisplay();
+            if (abyssBossBar != null) { abyssBossBar.removeAll(); abyssBossBar = null; }
+            if (abyssBossTask != null) { abyssBossTask.cancel(); abyssBossTask = null; }
+            return;
+        }
+        Entity visual = abyssBossDisplayId == null ? null : Bukkit.getEntity(abyssBossDisplayId);
+        if (visual instanceof ItemDisplay display && display.isValid()) display.teleport(boss.getLocation());
+        else attachAbyssBoss(boss);
+        double max = boss.getAttribute(Attribute.MAX_HEALTH).getBaseValue();
+        double hp = boss.getHealth();
+        if (abyssBossBar != null) {
+            abyssBossBar.setProgress(Math.max(0, Math.min(1, hp / max)));
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getWorld().equals(boss.getWorld()) && p.getLocation().distanceSquared(boss.getLocation()) < 64 * 64) abyssBossBar.addPlayer(p);
+                else abyssBossBar.removePlayer(p);
+            }
+        }
+        int phase = hp <= max * .25 ? 3 : hp <= max * .60 ? 2 : 1;
+        if (phase != abyssBossPhase) {
+            abyssBossPhase = phase;
+            boss.getWorld().playSound(boss.getLocation(), Sound.ENTITY_WARDEN_ROAR, 2f, phase == 3 ? .5f : .75f);
+            boss.getWorld().spawnParticle(Particle.REVERSE_PORTAL, boss.getLocation().add(0, 1, 0), 150, 2, 1.5, 2, .08);
+            if (phase == 2) {
+                boss.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 60 * 10, 0));
+                boss.getWorld().strikeLightningEffect(boss.getLocation());
+                boss.setCustomName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Прародитель Бездны — Пробуждение");
+            } else if (phase == 3) {
+                boss.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 60 * 10, 1));
+                boss.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 20 * 60 * 10, 1));
+                boss.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, boss.getLocation().add(0, 1, 0), 180, 2, 1.5, 2, .1);
+                boss.setCustomName(ChatColor.LIGHT_PURPLE + "" + ChatColor.BOLD + "Прародитель Бездны — Истинная Форма");
+            }
+        }
+        if (abyssBossHome != null && boss.getLocation().distanceSquared(abyssBossHome) > 75 * 75) {
+            boss.teleport(abyssBossHome); boss.setTarget(null);
+        }
+        if (boss.getTarget() == null || !boss.getTarget().isValid()) {
+            Player nearest = boss.getWorld().getPlayers().stream()
+                    .filter(p -> p.getLocation().distanceSquared(boss.getLocation()) < 36 * 36)
+                    .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(boss.getLocation()))).orElse(null);
+            if (nearest != null) boss.setTarget(nearest);
+        }
+        if (System.currentTimeMillis() >= abyssNextAbilityAt && boss.getTarget() instanceof Player target) {
+            abyssNextAbilityAt = System.currentTimeMillis() + (abyssBossPhase == 3 ? 6500L : 9000L);
+            abyssBossAbility(boss, target, abyssBossPhase);
+        }
+        if (boss.getTicksLived() % 20 == 0) {
+            boss.getWorld().spawnParticle(Particle.SOUL, boss.getLocation().add(0, 1, 0), 8, .8, 1, .8, .02);
+        }
+    }
+
+    private void abyssBossAbility(WitherSkeleton boss, Player target, int phase) {
+        int ability = new Random().nextInt(phase == 3 ? 3 : 2);
+        if (ability == 0) {
+            Location mark = target.getLocation().clone();
+            World world = boss.getWorld();
+            world.playSound(mark, Sound.ENTITY_WARDEN_SONIC_CHARGE, 1.5f, .55f);
+            world.spawnParticle(Particle.DRAGON_BREATH, mark.clone().add(0, .2, 0), 70, 1.1, .15, 1.1, .025);
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (!world.equals(target.getWorld())) return;
+                world.spawnParticle(Particle.EXPLOSION, mark.clone().add(0, 1, 0), 2, .3, .3, .3, .02);
+                world.spawnParticle(Particle.SONIC_BOOM, mark.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
+                world.playSound(mark, Sound.ENTITY_GENERIC_EXPLODE, 1.8f, .6f);
+                for (Player p : world.getPlayers()) if (p.getLocation().distanceSquared(mark) <= 4.5 * 4.5) {
+                    p.damage(11.0, boss);
+                    p.setVelocity(p.getLocation().toVector().subtract(mark.toVector()).normalize().multiply(.8).setY(.45));
+                }
+            }, 30L);
+        } else if (ability == 1) {
+            World world = boss.getWorld();
+            world.playSound(boss.getLocation(), Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1.5f, .55f);
+            for (int i = 0; i < (phase == 3 ? 5 : 3); i++) {
+                Location spawn = boss.getLocation().clone().add(Math.cos(i * Math.PI * 2 / 5) * 2, 0, Math.sin(i * Math.PI * 2 / 5) * 2);
+                Vex minion = world.spawn(spawn, Vex.class, v -> {
+                    v.setCustomName(ChatColor.DARK_PURPLE + "Осколок Бездны");
+                    v.setCustomNameVisible(false); v.setLimitedLifetime(true); v.setLimitedLifetimeTicks(20 * 18);
+                    v.setTarget(target);
+                    AttributeInstance damage = v.getAttribute(Attribute.ATTACK_DAMAGE);
+                    if (damage != null) damage.setBaseValue(5.0);
+                });
+                minion.getWorld().spawnParticle(Particle.REVERSE_PORTAL, minion.getLocation(), 15, .3, .4, .3, .03);
+            }
+        } else {
+            Location from = boss.getLocation();
+            Vector leap = target.getLocation().toVector().subtract(from.toVector()).normalize().multiply(1.15).setY(.85);
+            boss.setVelocity(leap);
+            boss.getWorld().playSound(from, Sound.ENTITY_RAVAGER_ROAR, 1.6f, .55f);
+            boss.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, from.add(0, 1, 0), 90, 1, 1, 1, .06);
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (!boss.isValid() || boss.isDead()) return;
+                Location impact = boss.getLocation();
+                boss.getWorld().spawnParticle(Particle.SONIC_BOOM, impact.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
+                boss.getWorld().spawnParticle(Particle.REVERSE_PORTAL, impact, 100, 4, .8, 4, .08);
+                for (Player p : boss.getWorld().getPlayers()) if (p.getLocation().distanceSquared(impact) < 5 * 5) {
+                    p.damage(9.0, boss);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 1));
+                }
+            }, 12L);
+        }
+    }
+
+    private void removeAbyssBossDisplay() {
+        if (abyssBossDisplayId != null) {
+            Entity e = Bukkit.getEntity(abyssBossDisplayId);
+            if (e != null) e.remove();
+            abyssBossDisplayId = null;
+        }
     }
 
     private void loadTimeBossHome() {
@@ -885,6 +1103,22 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @EventHandler public void onBossDeath(EntityDeathEvent event) {
+        if (abyssBossId != null && event.getEntity().getUniqueId().equals(abyssBossId)) {
+            removeAbyssBossDisplay();
+            if (abyssBossBar != null) { abyssBossBar.removeAll(); abyssBossBar = null; }
+            if (abyssBossTask != null) { abyssBossTask.cancel(); abyssBossTask = null; }
+            event.getDrops().clear(); event.setDroppedExp(0);
+            if (event.getEntity().getKiller() instanceof Player killer) {
+                event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), makeAbyssHeart());
+                killer.sendMessage(ChatColor.LIGHT_PURPLE + "Прародитель пал! Ты получил Сердце Бездны.");
+            } else {
+                event.getEntity().getWorld().dropItemNaturally(event.getEntity().getLocation(), makeAbyssHeart());
+            }
+            event.getEntity().getWorld().playSound(event.getEntity().getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 2f, .55f);
+            event.getEntity().getWorld().spawnParticle(Particle.REVERSE_PORTAL, event.getEntity().getLocation().add(0, 1, 0), 180, 2, 2, 2, .1);
+            abyssBossId = null; getConfig().set("abyss-boss.uuid", null); saveConfig();
+            return;
+        }
         if (timeBossId != null && event.getEntity().getUniqueId().equals(timeBossId)) {
             removeTimeDisplay();
             if (timeBossBar != null) { timeBossBar.removeAll(); timeBossBar = null; }
