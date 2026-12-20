@@ -1,11 +1,11 @@
 {
   "textures": {
     "thread": "smp:entity/puppeteer",
-    "black": "minecraft:block:obsidian",
-    "red": "minecraft:block:redstone_block",
-    "gold": "minecraft:block:gold_block",
-    "mask": "minecraft:block:crying_obsidian",
-    "glow": "minecraft:block:shroomlight"
+    "black": "minecraft:block/obsidian",
+    "red": "minecraft:block/redstone_block",
+    "gold": "minecraft:block/gold_block",
+    "mask": "minecraft:block/crying_obsidian",
+    "glow": "minecraft:block/shroomlight"
   },
   "elements": [
     {
