@@ -18,5 +18,5 @@ chronomancer:
   dome-cooldown-seconds: 90
 time-boss:
   autospawn: true
-  max-health: 1200.0
+  max-health: 1024.0
   damage: 12.0
