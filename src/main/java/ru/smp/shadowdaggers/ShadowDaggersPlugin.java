@@ -5,13 +5,16 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.boss.*;
 import org.bukkit.command.*;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.*;
@@ -74,6 +77,9 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         meta.setDisplayName(role.equals("main") ? ChatColor.DARK_PURPLE + "Кинжал Теней I" : ChatColor.LIGHT_PURPLE + "Кинжал Теней II");
         meta.setLore(List.of(ChatColor.GRAY + "Легендарное парное оружие", ChatColor.DARK_GRAY + "Требует второй кинжал в другой руке", ChatColor.GRAY + "Владелец: " + Bukkit.getOfflinePlayer(owner).getName()));
         meta.setCustomModelData(role.equals("main") ? 1001 : 1002);
+        meta.setUnbreakable(true);
+        meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_UNBREAKABLE);
         meta.getPersistentDataContainer().set(roleKey, PersistentDataType.STRING, role);
         meta.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, owner.toString());
         item.setItemMeta(meta);
@@ -175,6 +181,26 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         if (isBoundDagger(current) && !player.getUniqueId().equals(daggerOwner(current))) event.setCancelled(true);
         if (event.getCursor() != null && isBoundDagger(event.getCursor())
                 && !player.getUniqueId().equals(daggerOwner(event.getCursor()))) event.setCancelled(true);
+    }
+
+    @EventHandler public void onInventoryDrag(InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (isBoundDagger(event.getOldCursor()) && !player.getUniqueId().equals(daggerOwner(event.getOldCursor()))) {
+            event.setCancelled(true);
+            return;
+        }
+        for (ItemStack item : event.getNewItems().values()) {
+            if (isBoundDagger(item) && !player.getUniqueId().equals(daggerOwner(item))) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
+
+    @EventHandler public void onPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        ItemStack item = event.getItem().getItemStack();
+        if (isBoundDagger(item) && !player.getUniqueId().equals(daggerOwner(item))) event.setCancelled(true);
     }
 
     @EventHandler public void onDeath(PlayerDeathEvent event) {
