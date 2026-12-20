@@ -1,0 +1,21 @@
+{
+  "model": {
+    "type": "minecraft:range_dispatch",
+    "property": "minecraft:custom_model_data",
+    "entries": [
+      {
+        "threshold": 1001.0,
+        "model": { "type": "minecraft:model", "model": "smp:item/shadow_dagger_main" }
+      },
+      {
+        "threshold": 1002.0,
+        "model": { "type": "minecraft:model", "model": "smp:item/shadow_dagger_off" }
+      },
+      {
+        "threshold": 1003.0,
+        "model": { "type": "minecraft:model", "model": "smp:entity/void_overlord" }
+      }
+    ],
+    "fallback": { "type": "minecraft:model", "model": "minecraft:item/netherite_sword" }
+  }
+}
