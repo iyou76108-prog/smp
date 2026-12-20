@@ -1,0 +1,18 @@
+boss:
+  health: 800.0
+  damage: 12.0
+  leash-radius: 35.0
+  respawn-minutes: 60
+  target-range: 32.0
+  spawn:
+    set: false
+    world: world
+    x: 0.5
+    y: 80.0
+    z: 0.5
+daggers:
+  hit-damage: 10.0
+  active-cooldown-seconds: 35
+  active-range: 10.0
+  active-damage: 4.0
+  owner-bound: true
