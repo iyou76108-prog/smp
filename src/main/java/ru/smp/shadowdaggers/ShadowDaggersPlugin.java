@@ -210,8 +210,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                     display = beastDisplays.get(id);
                 }
                 if (display != null) {
-                    Location visual = player.getLocation().clone();
-                    visual.setYaw(player.getLocation().getYaw());
+                    Location visual = player.getLocation().clone().add(0, 1.0, 0);\n                    visual.setYaw(player.getLocation().getYaw());
                     display.teleport(visual);
                     display.setRotation(player.getLocation().getYaw(), 0);
                 }
@@ -254,7 +253,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         AttributeInstance scale = player.getAttribute(Attribute.SCALE);
         if (scale != null) {
             beastOriginalScale.put(id, scale.getBaseValue());
-            scale.setBaseValue(1.65);
+            scale.setBaseValue(1.15);
         }
         player.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
         player.getInventory().setItemInOffHand(new ItemStack(Material.AIR));
@@ -278,15 +277,13 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         ItemMeta meta = model.getItemMeta();
         meta.setCustomModelData(1007);
         model.setItemMeta(meta);
-        ItemDisplay display = player.getWorld().spawn(player.getLocation(), ItemDisplay.class, d -> {
-            d.setItemStack(model);
+        Location modelLocation = player.getLocation().clone().add(0, 1.0, 0);\n        ItemDisplay display = player.getWorld().spawn(modelLocation, ItemDisplay.class, d -> {\n            d.setItemStack(model);
             d.setBillboard(Display.Billboard.FIXED);
             d.setGravity(false);
             d.setInvulnerable(true);
             d.setPersistent(false);
             d.setInterpolationDuration(2);
-            d.setTransformation(new Transformation(new Vector3f(-.5f, -1.0f, -.5f),
-                    new AxisAngle4f(), new Vector3f(2.85f, 2.85f, 2.85f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 0, 0),\n                    new AxisAngle4f(), new Vector3f(2.0f, 2.0f, 2.0f), new AxisAngle4f()));
         });
         beastDisplays.put(player.getUniqueId(), display);
     }
@@ -715,8 +712,9 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             e.setCanPickupItems(false); e.setInvisible(true);
             e.getPersistentDataContainer().set(abyssBossTag, PersistentDataType.BYTE, (byte) 1);
             AttributeInstance hp = e.getAttribute(Attribute.MAX_HEALTH);
-            if (hp != null) hp.setBaseValue(1800.0);
-            e.setHealth(1800.0);
+            double maxHealth = Math.max(1.0, Math.min(1024.0, getConfig().getDouble("abyss-boss.max-health", 1024.0)));
+            if (hp != null) hp.setBaseValue(maxHealth);
+            e.setHealth(maxHealth);
             AttributeInstance damage = e.getAttribute(Attribute.ATTACK_DAMAGE);
             if (damage != null) damage.setBaseValue(16.0);
             AttributeInstance speed = e.getAttribute(Attribute.MOVEMENT_SPEED);
@@ -739,8 +737,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         ItemDisplay display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
             d.setItemStack(model); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
             d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
-            d.setTransformation(new Transformation(new Vector3f(-.9f, -1.35f, -.9f),
-                    new AxisAngle4f(), new Vector3f(3.2f, 3.2f, 3.2f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 1.25f, 0),\n                    new AxisAngle4f(), new Vector3f(2.6f, 2.6f, 2.6f), new AxisAngle4f()));
         });
         abyssBossDisplayId = display.getUniqueId();
         abyssBossBar = Bukkit.createBossBar(ChatColor.DARK_PURPLE + "Прародитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_12);
@@ -914,8 +911,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             d.setGravity(false);
             d.setInvulnerable(true);
             d.setPersistent(false);
-            d.setTransformation(new Transformation(new Vector3f(-.5f, .9f, -.5f),
-                    new AxisAngle4f(), new Vector3f(2.4f, 2.4f, 2.4f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0),\n                    new AxisAngle4f(), new Vector3f(2.0f, 2.0f, 2.0f), new AxisAngle4f()));
         });
         timeDisplayId = display.getUniqueId();
         timeBossBar = Bukkit.createBossBar(ChatColor.GOLD + "Архивариус Последней Секунды", BarColor.YELLOW, BarStyle.SEGMENTED_10);
@@ -994,9 +990,10 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             entity.setCustomName(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "Повелитель Бездны");
             entity.setCustomNameVisible(true); entity.setRemoveWhenFarAway(false); entity.setPersistent(true);
             entity.setCanPickupItems(false);
+            double maxHealth = Math.max(1.0, Math.min(1024.0, getConfig().getDouble("boss.max-health", 800.0)));
             AttributeInstance max = entity.getAttribute(Attribute.MAX_HEALTH);
-            if (max != null) max.setBaseValue(getConfig().getDouble("boss.max-health", 800.0));
-            entity.setHealth(Math.min(entity.getAttribute(Attribute.MAX_HEALTH).getBaseValue(), 800.0));
+            if (max != null) max.setBaseValue(maxHealth);
+            entity.setHealth(maxHealth);
             AttributeInstance attack = entity.getAttribute(Attribute.ATTACK_DAMAGE);
             if (attack != null) attack.setBaseValue(getConfig().getDouble("boss.damage", 12.0));
             AttributeInstance speed = entity.getAttribute(Attribute.MOVEMENT_SPEED);
@@ -1017,8 +1014,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             ItemMeta meta = visual.getItemMeta(); meta.setCustomModelData(1003); visual.setItemMeta(meta);
             d.setItemStack(visual); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
             d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
-            d.setTransformation(new Transformation(new Vector3f(0, .85f, 0), new AxisAngle4f(),
-                    new Vector3f(1.65f, 1.65f, 1.65f), new AxisAngle4f()));
+            d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0), new AxisAngle4f(),\n                    new Vector3f(1.9f, 1.9f, 1.9f), new AxisAngle4f()));
         });
         displayId = display.getUniqueId();
         bossBar = Bukkit.createBossBar(ChatColor.DARK_PURPLE + "Повелитель Бездны", BarColor.PURPLE, BarStyle.SEGMENTED_10);
@@ -1046,7 +1042,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                     ItemStack item = new ItemStack(Material.NETHERITE_SWORD);
                     ItemMeta meta = item.getItemMeta(); meta.setCustomModelData(1003); item.setItemMeta(meta);
                     d.setItemStack(item); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false); d.setInvulnerable(true); d.setPersistent(false);
-                    d.setTransformation(new Transformation(new Vector3f(0, -1.25f, 0), new AxisAngle4f(), new Vector3f(1.65f), new AxisAngle4f()));
+                    d.setTransformation(new Transformation(new Vector3f(0, 1.0f, 0), new AxisAngle4f(), new Vector3f(1.9f), new AxisAngle4f()));
                 });
                 displayId = display.getUniqueId();
             }
