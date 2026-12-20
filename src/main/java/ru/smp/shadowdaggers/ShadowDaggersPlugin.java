@@ -337,7 +337,10 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                 return;
             }
             Entity visual = displayId == null ? null : Bukkit.getEntity(displayId);
-            if (!(visual instanceof ItemDisplay display) || !display.isValid()) {
+            ItemDisplay display;
+            if (visual instanceof ItemDisplay existing && existing.isValid()) {
+                display = existing;
+            } else {
                 display = boss.getWorld().spawn(boss.getLocation(), ItemDisplay.class, d -> {
                     ItemStack item = new ItemStack(Material.NETHERITE_SWORD);
                     ItemMeta meta = item.getItemMeta(); meta.setCustomModelData(1003); item.setItemMeta(meta);
