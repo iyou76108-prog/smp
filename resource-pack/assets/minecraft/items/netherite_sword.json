@@ -58,6 +58,20 @@
           "type": "minecraft:model",
           "model": "smp:entity/abyss_progenitor"
         }
+      },
+      {
+        "threshold": 1009,
+        "model": {
+          "type": "minecraft:model",
+          "model": "smp:entity/puppeteer"
+        }
+      },
+      {
+        "threshold": 1010,
+        "model": {
+          "type": "minecraft:model",
+          "model": "smp:item/puppet_threads"
+        }
       }
     ],
     "fallback": {

@@ -56,6 +56,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     private Location abyssBossHome;
     private BossBar abyssBossBar;
     private BukkitTask abyssBossTask;
+    private PuppetBossManager puppetBossManager;
     private long abyssNextAbilityAt;
     private int abyssBossPhase = 1;
 
@@ -76,6 +77,8 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         loadBossHome();
         loadTimeBossHome();
         loadAbyssBossHome();
+        puppetBossManager = new PuppetBossManager(this);
+        puppetBossManager.register();
         nextRespawnAt = getConfig().getLong("boss.next-respawn-at", 0L);
         if (bossHome != null) {
             bossHome.getChunk().load();
@@ -96,6 +99,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @Override public void onDisable() {
+        if (puppetBossManager != null) puppetBossManager.shutdown();
         if (beastTask != null) beastTask.cancel();
         for (Player player : Bukkit.getOnlinePlayers()) if (isBeastForm(player)) endBeastForm(player, false);
         if (bossTask != null) bossTask.cancel();
