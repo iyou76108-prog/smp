@@ -11,7 +11,8 @@ Plugin and resource pack for a paired legendary weapon and an anchored open-worl
 - Both daggers are required: main-hand dagger I + off-hand dagger II. Any other combination disables the special hit damage and active ability.
 - Daggers are owner-bound, cannot be dropped, cannot be used by another player, and are restored to the owner after death.
 - Right-click activates **Shadow Rift**: teleport behind the nearest living target within 10 blocks, deal 4 hearts of damage, then grant 2 seconds of invisibility. Cooldown: 35 seconds.
-- The Void Overlord is an invisible Wither Skeleton hitbox with a custom 3D ItemDisplay visual, anchored to an admin-set spawn point with a 35-block leash.
+- The Void Overlord is an invisible Wither Skeleton hitbox with a centered 3D ItemDisplay visual; the visual is re-created if it is missing.
+- The Time Archivist is a separate golden clockwork boss. Defeating it always drops the Chronomancer sword.
 - Boss: 800 HP, 12 attack damage, boss bar, shadow rift/darkness/minion attacks, enrage at 25% HP, 60-minute respawn.
 - Defeating the boss drops both daggers, bound to the killer.
 
@@ -35,6 +36,15 @@ Jar: `target/ShadowDaggers-1.0.0.jar`.
 - `/shadowboss spawn`
 - `/shadowboss remove`
 - `/shadowboss reload`
+- `/timeboss setspawn`
+- `/timeboss spawn`
+- `/timeboss remove`
+
+## Chronomancer
+- Right-click creates a 20-block-wide golden particle dome for 12 seconds: Speed II + Jump Boost II for the owner, Slowness II + Poison I for other players inside.
+- Every third hit applies a short Slowness effect and temporal particles.
+- The wielder has a 14% chance to evade a damaging hit completely.
+- Dome cooldown: 90 seconds by default.
 
 ## Resource pack / model credits
 - Editable dagger source reference: [Young Kitsune Dagger by FrenchKrab](https://github.com/FrenchKrab/mc-blockbench-models), CC BY 4.0. Included under `assets/models/source/`.

@@ -51,6 +51,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         chronoWeaponKey = new NamespacedKey(this, "chronomancer");
         Objects.requireNonNull(getCommand("shadowdaggers")).setExecutor(this);
         Objects.requireNonNull(getCommand("shadowboss")).setExecutor(this);
+        Objects.requireNonNull(getCommand("timeboss")).setExecutor(this);
         getServer().getPluginManager().registerEvents(this, this);
         loadBossHome();
         loadTimeBossHome();
@@ -454,7 +455,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             d.setGravity(false);
             d.setInvulnerable(true);
             d.setPersistent(false);
-            d.setTransformation(new Transformation(new Vector3f(-.5f, -1.35f, -.5f),
+            d.setTransformation(new Transformation(new Vector3f(-.5f, .9f, -.5f),
                     new AxisAngle4f(), new Vector3f(2.4f, 2.4f, 2.4f), new AxisAngle4f()));
         });
         timeDisplayId = display.getUniqueId();
@@ -555,7 +556,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             ItemMeta meta = visual.getItemMeta(); meta.setCustomModelData(1003); visual.setItemMeta(meta);
             d.setItemStack(visual); d.setBillboard(Display.Billboard.FIXED); d.setGravity(false);
             d.setInvulnerable(true); d.setPersistent(false); d.setInterpolationDuration(3);
-            d.setTransformation(new Transformation(new Vector3f(0, -1.25f, 0), new AxisAngle4f(),
+            d.setTransformation(new Transformation(new Vector3f(0, .85f, 0), new AxisAngle4f(),
                     new Vector3f(1.65f, 1.65f, 1.65f), new AxisAngle4f()));
         });
         displayId = display.getUniqueId();
