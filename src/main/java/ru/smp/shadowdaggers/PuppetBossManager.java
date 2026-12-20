@@ -258,15 +258,15 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
                 b.setVelocity(a.getLocation().toVector().subtract(b.getLocation().toVector()).normalize().multiply(.8));
                 a.sendTitle(ChatColor.DARK_RED + "ЧУЖАЯ ВОЛЯ", ChatColor.GRAY + "Нити заставляют вас сражаться!", 0, 35, 5);
                 b.sendTitle(ChatColor.DARK_RED + "ЧУЖАЯ ВОЛЯ", ChatColor.GRAY + "Нити заставляют вас сражаться!", 0, 35, 5);
-                Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
-                    int pulses = 0;
-                    @Override public void run() {
-                        if (pulses++ >= 3 || !a.isOnline() || !b.isOnline()
+                for (int pulse = 0; pulse < 3; pulse++) {
+                    final int delay = 10 + pulse * 20;
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (!a.isOnline() || !b.isOnline()
                                 || !Objects.equals(puppetDuelUntil.get(a.getUniqueId()), puppetDuelUntil.get(b.getUniqueId()))) return;
                         a.damage(3.0, b); b.damage(3.0, a);
                         drawThread(a.getLocation().add(0, 1, 0), b.getLocation().add(0, 1, 0));
-                    }
-                }, 10L, 20L);
+                    }, delay);
+                }
             } else {
                 target.damage(phase == 4 ? 12 : 8, boss);
                 target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 100, 1));
