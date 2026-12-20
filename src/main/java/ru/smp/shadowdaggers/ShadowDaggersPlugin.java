@@ -888,9 +888,11 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
             e.setRemoveWhenFarAway(false);
             e.setCanPickupItems(false);
             e.setInvisible(true);
+            // Bukkit/Purpur rejects health values above 1024.
+            double maxHealth = Math.max(1.0, Math.min(1024.0, getConfig().getDouble("time-boss.max-health", 1024.0)));
             AttributeInstance hp = e.getAttribute(Attribute.MAX_HEALTH);
-            if (hp != null) hp.setBaseValue(getConfig().getDouble("time-boss.max-health", 1200.0));
-            e.setHealth(getConfig().getDouble("time-boss.max-health", 1200.0));
+            if (hp != null) hp.setBaseValue(maxHealth);
+            e.setHealth(maxHealth);
             AttributeInstance damage = e.getAttribute(Attribute.ATTACK_DAMAGE);
             if (damage != null) damage.setBaseValue(getConfig().getDouble("time-boss.damage", 12.0));
             AttributeInstance speed = e.getAttribute(Attribute.MOVEMENT_SPEED);
