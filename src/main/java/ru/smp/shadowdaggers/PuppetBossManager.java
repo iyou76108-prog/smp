@@ -118,8 +118,8 @@ public final class PuppetBossManager implements Listener, CommandExecutor {
             e.setCanPickupItems(false);
             e.setSilent(false);
             e.getPersistentDataContainer().set(bossTag, PersistentDataType.BYTE, (byte) 1);
-            e.getAttribute(Attribute.MAX_HEALTH).setBaseValue(2400.0);
-            e.setHealth(2400.0);
+            e.getAttribute(Attribute.MAX_HEALTH).setBaseValue(999.0);
+            e.setHealth(999.0);
             e.getAttribute(Attribute.ATTACK_DAMAGE).setBaseValue(18.0);
             e.getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.31);
             e.getAttribute(Attribute.KNOCKBACK_RESISTANCE).setBaseValue(.8);
