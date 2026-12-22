@@ -5,6 +5,10 @@ api-version: '1.21'
 author: SMP
 description: Paired Shadow Daggers and the anchored Void Overlord boss.
 commands:
+  awp:
+    description: Give the legendary AWP sniper rifle.
+    usage: /awp give <player> [amount]
+    permission: shadowdaggers.admin
   shadowdaggers:
     description: Manage the Shadow Daggers.
     usage: /shadowdaggers give <player>

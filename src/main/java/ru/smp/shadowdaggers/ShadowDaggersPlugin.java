@@ -27,7 +27,8 @@ import org.joml.Vector3f;
 import java.util.*;
 
 public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, CommandExecutor {
-    private NamespacedKey roleKey, ownerKey, chronoWeaponKey, abyssHeartKey;
+    private NamespacedKey roleKey, ownerKey, chronoWeaponKey, abyssHeartKey, awpKey;
+    private final Map<UUID, Long> awpCooldowns = new HashMap<>();
     private final Set<UUID> beastForms = new HashSet<>();
     private final Map<UUID, Long> beastStartedAt = new HashMap<>();
     private final Map<UUID, ItemDisplay> beastDisplays = new HashMap<>();
@@ -66,6 +67,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         ownerKey = new NamespacedKey(this, "bound_owner");
         chronoWeaponKey = new NamespacedKey(this, "chronomancer");
         abyssHeartKey = new NamespacedKey(this, "abyss_heart");
+        awpKey = new NamespacedKey(this, "awp");
         abyssBossTag = new NamespacedKey(this, "abyss_progenitor");
         Objects.requireNonNull(getCommand("shadowdaggers")).setExecutor(this);
         Objects.requireNonNull(getCommand("shadowboss")).setExecutor(this);
@@ -194,6 +196,62 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
         meta.getPersistentDataContainer().set(abyssHeartKey, PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private boolean isAwp(ItemStack item) {
+        return item != null && item.getType() == Material.SPYGLASS && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(awpKey, PersistentDataType.BYTE);
+    }
+
+    private ItemStack makeAwp() {
+        ItemStack item = new ItemStack(Material.SPYGLASS);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.GOLD + "" + ChatColor.BOLD + "AWP");
+        meta.setLore(List.of(ChatColor.GRAY + "Легендарная снайперская винтовка",
+                ChatColor.YELLOW + "ПКМ: оптический прицел",
+                ChatColor.YELLOW + "ЛКМ: выстрел",
+                ChatColor.GRAY + "Урон: 7 сердец | Дальность: 500 блоков",
+                ChatColor.DARK_GRAY + "Перезарядка: 3 секунды"));
+        meta.setCustomModelData(1011);
+        meta.setUnbreakable(true);
+        meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
+        meta.getPersistentDataContainer().set(awpKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void shootAwp(Player player) {
+        long now = System.currentTimeMillis();
+        long ready = awpCooldowns.getOrDefault(player.getUniqueId(), 0L);
+        if (now < ready) {
+            player.sendActionBar(ChatColor.GOLD + "AWP перезаряжается: " + ((ready - now + 999) / 1000) + "с");
+            return;
+        }
+        awpCooldowns.put(player.getUniqueId(), now + 3000L);
+        Location origin = player.getEyeLocation();
+        Vector direction = origin.getDirection().normalize();
+        RayTraceResult hit = player.getWorld().rayTrace(origin, direction, 500.0,
+                FluidCollisionMode.NEVER, true, 0.15,
+                entity -> entity instanceof LivingEntity && !entity.getUniqueId().equals(player.getUniqueId()));
+        Location impact = hit != null && hit.getHitPosition() != null
+                ? hit.getHitPosition().toLocation(player.getWorld())
+                : origin.clone().add(direction.clone().multiply(500.0));
+        double distance = origin.distance(impact);
+        for (double d = 0.0; d < distance; d += 2.0) {
+            Location point = origin.clone().add(direction.clone().multiply(d));
+            player.getWorld().spawnParticle(Particle.CRIT, point, 1, 0, 0, 0, 0);
+        }
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_CROSSBOW_SHOOT, 1.0f, 0.65f);
+        player.setVelocity(player.getVelocity().subtract(direction.clone().multiply(0.08)));
+        if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
+            target.damage(14.0, player);
+            target.getWorld().spawnParticle(Particle.CRIT, impact, 18, 0.18, 0.18, 0.18, 0.08);
+            target.getWorld().playSound(impact, Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, 0.7f);
+            player.sendActionBar(ChatColor.GOLD + "Попадание! " + ChatColor.GRAY + target.getName());
+        } else {
+            player.getWorld().spawnParticle(Particle.SMOKE, impact, 8, 0.12, 0.12, 0.12, 0.01);
+            player.sendActionBar(ChatColor.GRAY + "Выстрел AWP");
+        }
     }
 
     private boolean isBeastForm(Player player) {
@@ -465,6 +523,12 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     // Fallback input for beast form: an empty-hand right click may be swallowed by client/plugin interaction handling.
     // Arm swing is a reliable alternate trigger while the player has both hands cleared.
+    @EventHandler public void onAwpAnimation(PlayerAnimationEvent event) {
+        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
+        Player player = event.getPlayer();
+        if (isAwp(player.getInventory().getItemInMainHand())) shootAwp(player);
+    }
+
     @EventHandler public void onBeastAnimation(PlayerAnimationEvent event) {
         Player player = event.getPlayer();
         if (!isBeastForm(player)) return;
@@ -603,6 +667,27 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("awp")) {
+            if (!sender.hasPermission("shadowdaggers.admin")) return noPermission(sender);
+            if ((args.length == 2 || args.length == 3) && args[0].equalsIgnoreCase("give")) {
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null) { sender.sendMessage(ChatColor.RED + "Игрок должен быть онлайн."); return true; }
+                int amount = 1;
+                if (args.length == 3) {
+                    try { amount = Integer.parseInt(args[2]); }
+                    catch (NumberFormatException ex) { sender.sendMessage(ChatColor.RED + "Количество должно быть числом от 1 до 64."); return true; }
+                }
+                if (amount < 1 || amount > 64) { sender.sendMessage(ChatColor.RED + "Количество должно быть от 1 до 64."); return true; }
+                ItemStack weapon = makeAwp();
+                weapon.setAmount(amount);
+                Map<Integer, ItemStack> overflow = target.getInventory().addItem(weapon);
+                overflow.values().forEach(left -> target.getWorld().dropItemNaturally(target.getLocation(), left));
+                sender.sendMessage(ChatColor.GOLD + "AWP выдана игроку " + target.getName() + ".");
+                return true;
+            }
+            sender.sendMessage(ChatColor.YELLOW + "Использование: /awp give <игрок> [количество]");
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("abyssheart")) {
             if (!sender.hasPermission("shadowdaggers.admin")) return noPermission(sender);
             if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
