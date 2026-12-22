@@ -524,12 +524,6 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
 
     // Fallback input for beast form: an empty-hand right click may be swallowed by client/plugin interaction handling.
     // Arm swing is a reliable alternate trigger while the player has both hands cleared.
-    @EventHandler public void onAwpAnimation(PlayerAnimationEvent event) {
-        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
-        Player player = event.getPlayer();
-        if (isAwp(player.getInventory().getItemInMainHand())) shootAwp(player);
-    }
-
     @EventHandler public void onBeastAnimation(PlayerAnimationEvent event) {
         Player player = event.getPlayer();
         if (!isBeastForm(player)) return;
@@ -538,8 +532,18 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
     }
 
     @EventHandler public void onUse(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
+        if (event.getHand() != EquipmentSlot.HAND) return;
         Player player = event.getPlayer();
+        // AWP must fire from the actual left-click interaction, not the arm animation packet.
+        // This keeps firing available while the player is holding the spyglass right-click scope.
+        if (event.getAction() == Action.LEFT_CLICK_AIR || event.getAction() == Action.LEFT_CLICK_BLOCK) {
+            if (isAwp(player.getInventory().getItemInMainHand())) {
+                event.setCancelled(true);
+                shootAwp(player);
+            }
+            return;
+        }
+        if (!event.getAction().isRightClick()) return;
         if (isBeastForm(player)) {
             event.setCancelled(true);
             useBeastAbility(player);
