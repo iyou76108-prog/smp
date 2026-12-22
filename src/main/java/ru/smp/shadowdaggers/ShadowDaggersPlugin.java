@@ -21,6 +21,7 @@ import org.bukkit.potion.*;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.bukkit.util.RayTraceResult;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
