@@ -1,7 +1,9 @@
 {
   "parent": "minecraft:item/handheld",
   "textures": {
-    "texture": "smp:item/awp"
+    "texture": "smp:item/awp",
+    "layer0": "smp:item/awp",
+    "particle": "smp:item/awp"
   },
   "elements": [
     {
