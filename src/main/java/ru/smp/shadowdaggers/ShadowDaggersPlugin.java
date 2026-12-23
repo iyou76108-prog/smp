@@ -214,7 +214,7 @@ public final class ShadowDaggersPlugin extends JavaPlugin implements Listener, C
                 ChatColor.YELLOW + "ЛКМ: выстрел",
                 ChatColor.GRAY + "Урон: 7 сердец | Дальность: 500 блоков",
                 ChatColor.DARK_GRAY + "Перезарядка: 3 секунды"));
-        meta.setItemModel(new NamespacedKey(this, "awp"));
+        meta.setItemModel(new NamespacedKey("smp", "awp"));
         meta.setUnbreakable(true);
         meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
         meta.getPersistentDataContainer().set(awpKey, PersistentDataType.BYTE, (byte) 1);
