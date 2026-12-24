@@ -15,7 +15,6 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabCompleter;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.LivingEntity;
@@ -301,7 +300,8 @@ public final class AwpPlugin extends JavaPlugin implements Listener, TabComplete
         reloadTasks.put(uuid, task);
     }
 
-    private boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("info") || args[0].equalsIgnoreCase("help")) {
             sender.sendMessage(Component.text("CrySMP AWP", NamedTextColor.GREEN, TextDecoration.BOLD));
             sender.sendMessage(Component.text("/awp give <ник> — выдать винтовку", NamedTextColor.GRAY));
