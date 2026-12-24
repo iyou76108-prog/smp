@@ -1,0 +1,13 @@
+weapon:
+  name: "&a&lAWP &8| &fOlive Drab"
+  magazine-size: 5
+  reload-seconds: 3.2
+  fire-cooldown-ticks: 24
+  range-blocks: 500.0
+  # 8.5 hearts total = 17 HP
+  damage-hearts: 8.5
+  # 7 hearts (14 HP) use MAGIC damage, which bypasses armor.
+  armor-piercing-hearts: 7.0
+  tracer-step-blocks: 3.5
+  show-tracer: true
+  recoil: 0.08

@@ -1,0 +1,19 @@
+name: CrySMP-AWP
+version: 1.0.0
+main: ru.crysmp.awp.AwpPlugin
+api-version: '1.21.11'
+author: CrySMP
+description: Standalone AWP with custom model, spyglass zoom and hitscan shooting.
+softdepend: [ModelEngine]
+commands:
+  awp:
+    description: AWP management commands
+    usage: /awp <give|reload|info>
+    permission: crysmp.awp.use
+permissions:
+  crysmp.awp.use:
+    description: Allows using the AWP
+    default: true
+  crysmp.awp.give:
+    description: Allows giving the AWP to players
+    default: op

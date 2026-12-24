@@ -1,0 +1,39 @@
+name: Build CrySMP AWP
+
+on:
+  push:
+    paths:
+      - 'awp-plugin/**'
+      - '.github/workflows/build-awp.yml'
+  pull_request:
+    paths:
+      - 'awp-plugin/**'
+      - '.github/workflows/build-awp.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Package resource pack
+        run: |
+          cd awp-plugin/src/main/resources/resourcepack
+          zip -qr ../../../../AWP-ResourcePack-1.21.11.zip .
+      - name: Build plugin
+        run: mvn -B -f awp-plugin/pom.xml package
+      - name: Upload plugin and resource pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrySMP-AWP-1.0.0
+          path: |
+            awp-plugin/target/CrySMP-AWP-1.0.0.jar
+            awp-plugin/AWP-ResourcePack-1.21.11.zip
+          if-no-files-found: error
